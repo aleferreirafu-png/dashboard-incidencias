@@ -1,0 +1,1764 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard Incidencias – ClaroVTR</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --surface: #ffffff;
+    --surface2: #f0f1f4;
+    --border: #e0e2e8;
+    /* PPT brand colors */
+    --claro-red: #CD1719;
+    --claro-red2: #ED0000;
+    --claro-orange: #EA5B0C;
+    --claro-teal: #049AB0;
+    --claro-yellow: #D97706;
+    --claro-green: #67AD2F;
+    --claro-blue: #004F9F;
+    --claro-purple: #831F82;
+    /* Mapped roles */
+    --accent: #CD1719;
+    --accent2: #049AB0;
+    --accent3: #67AD2F;
+    --accent4: #D97706;
+    --text: #1a1a1a;
+    --text2: #555770;
+    --text3: #9496a8;
+    /* Criticidades */
+    --p1: #ED0000;
+    --p2: #EA5B0C;
+    --p3: #B45309;
+    --p4: #004F9F;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg); color:var(--text); font-family:'Syne',sans-serif; min-height:100vh; }
+  
+  /* HEADER */
+  .header {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:20px 32px; background:var(--surface);
+    border-bottom:2px solid var(--claro-red);
+    position:sticky; top:0; z-index:100;
+    box-shadow:0 2px 8px rgba(0,0,0,.08);
+  }
+  .logo { display:flex; align-items:center; gap:12px; }
+  .logo-dot { width:10px; height:10px; border-radius:50%; background:var(--accent); animation:pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.6;transform:scale(1.3)} }
+  .logo-text { font-size:13px; font-weight:700; letter-spacing:.15em; text-transform:uppercase; color:var(--text2); }
+  .logo-title { font-size:18px; font-weight:800; color:var(--text); }
+  .header-meta { font-family:'DM Mono',monospace; font-size:11px; color:var(--text3); text-align:right; }
+  .header-week { font-size:13px; color:var(--accent3); font-weight:500; }
+
+  /* UPLOAD ZONE */
+  .upload-bar {
+    background:linear-gradient(90deg, rgba(205,23,25,.04), rgba(4,154,176,.04));
+    border-bottom:1px solid var(--border);
+    padding:10px 32px; display:flex; align-items:center; gap:16px;
+  }
+
+  .upload-btn {
+    background:var(--accent2); color:#fff; border:none; border-radius:6px;
+    padding:7px 18px; font-family:'Syne',sans-serif; font-size:12px; font-weight:700;
+    cursor:pointer; letter-spacing:.05em; transition:.2s;
+  }
+  .upload-btn:hover { background:#0282A0; }
+  .upload-status { font-family:'DM Mono',monospace; font-size:11px; color:var(--text2); }
+  #fileInput { display:none; }
+
+  /* FILTERS */
+  .filters {
+    padding:16px 32px; display:flex; gap:12px; flex-wrap:wrap;
+    background:var(--surface); border-bottom:1px solid var(--border);
+  }
+  .filter-group { display:flex; align-items:center; gap:8px; }
+  .filter-label { font-size:11px; color:var(--text3); font-family:'DM Mono',monospace; text-transform:uppercase; letter-spacing:.1em; }
+  select {
+    background:var(--bg); color:var(--text); border:1px solid var(--border);
+    border-radius:6px; padding:6px 12px; font-family:'Syne',sans-serif; font-size:12px;
+    cursor:pointer; outline:none; transition:.2s;
+  }
+  select:focus { border-color:var(--accent2); }
+  .filter-sep { width:1px; height:24px; background:var(--border); }
+
+  /* MULTISELECT DROPDOWN */
+  .ms-wrap { position:relative; }
+  .ms-trigger {
+    background:var(--bg); color:var(--text); border:1px solid var(--border);
+    border-radius:6px; padding:6px 32px 6px 12px; font-family:'Syne',sans-serif; font-size:12px;
+    cursor:pointer; outline:none; transition:.2s; min-width:130px; user-select:none;
+    display:flex; align-items:center; gap:6px; position:relative;
+  }
+  .ms-trigger:hover, .ms-trigger.open { border-color:var(--accent2); }
+  .ms-trigger::after {
+    content:'▾'; position:absolute; right:10px; top:50%; transform:translateY(-50%);
+    color:var(--text3); font-size:10px; transition:.2s;
+  }
+  .ms-trigger.open::after { transform:translateY(-50%) rotate(180deg); }
+  .ms-tag {
+    background:rgba(4,154,176,.15); color:var(--accent2); border-radius:3px;
+    padding:1px 6px; font-size:10px; font-weight:700; white-space:nowrap;
+  }
+  .ms-dropdown {
+    display:none; position:absolute; top:calc(100% + 4px); left:0;
+    background:var(--surface); border:1px solid var(--border); border-radius:8px;
+    min-width:160px; z-index:200; padding:6px 0; box-shadow:0 4px 16px rgba(0,0,0,.12);
+  }
+  .ms-dropdown.open { display:block; }
+  .ms-option {
+    display:flex; align-items:center; gap:10px; padding:8px 14px;
+    cursor:pointer; font-size:12px; color:var(--text2); transition:.1s;
+  }
+  .ms-option:hover { background:rgba(4,154,176,.08); color:var(--text); }
+  .ms-option input[type=checkbox] {
+    accent-color:var(--accent2); width:13px; height:13px; cursor:pointer;
+  }
+  .ms-option.checked { color:var(--text); }
+  .ms-all { border-bottom:1px solid var(--border); margin-bottom:4px; font-weight:700; }
+
+  /* MAIN GRID */
+  .main { padding:24px 32px; display:flex; flex-direction:column; gap:24px; }
+
+  /* KPI ROW */
+  .kpi-row { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; }
+  .kpi-card {
+    background:var(--surface); border:1px solid var(--border); border-radius:12px;
+    padding:20px 24px; position:relative; overflow:hidden; transition:.2s;
+  }
+  .kpi-card:hover { border-color:var(--accent2); transform:translateY(-2px); box-shadow:0 4px 16px rgba(4,154,176,.15); }
+  .kpi-card::before {
+    content:''; position:absolute; top:0; left:0; right:0; height:3px;
+    background:var(--kpi-color,var(--accent2));
+  }
+  .kpi-label { font-size:11px; color:var(--text3); font-family:'DM Mono',monospace; text-transform:uppercase; letter-spacing:.1em; margin-bottom:8px; }
+  .kpi-value { font-size:36px; font-weight:800; color:var(--text); line-height:1; }
+  .kpi-sub { font-size:12px; color:var(--text2); margin-top:6px; }
+  .kpi-badge {
+    display:inline-block; padding:2px 8px; border-radius:4px; font-size:11px;
+    font-family:'DM Mono',monospace; font-weight:500; margin-top:6px;
+  }
+
+  /* CHARTS GRID */
+  .charts-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .charts-grid-3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; }
+  .chart-card {
+    background:var(--surface); border:1px solid var(--border); border-radius:12px;
+    padding:20px 24px;
+  }
+  .chart-card.full { grid-column:1/-1; }
+  .chart-title {
+    font-size:12px; font-weight:700; color:var(--text2); text-transform:uppercase;
+    letter-spacing:.1em; margin-bottom:16px; display:flex; align-items:center; gap:8px;
+  }
+  .chart-title span { display:inline-block; width:8px; height:8px; border-radius:2px; background:var(--accent2); }
+  canvas { max-height:260px; }
+
+  /* TABLE */
+  .table-section { background:var(--surface); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+  .table-header {
+    padding:16px 24px; display:flex; align-items:center; justify-content:space-between;
+    border-bottom:1px solid var(--border);
+  }
+  .table-title { font-size:12px; font-weight:700; color:var(--text2); text-transform:uppercase; letter-spacing:.1em; }
+  .table-count { font-family:'DM Mono',monospace; font-size:11px; color:var(--text3); }
+  .table-wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th {
+    padding:10px 16px; text-align:left; font-size:10px; font-family:'DM Mono',monospace;
+    text-transform:uppercase; letter-spacing:.12em; color:var(--text3);
+    background:#f7f8fb; border-bottom:1px solid var(--border);
+  }
+  td {
+    padding:10px 16px; border-bottom:1px solid rgba(30,38,64,.5);
+    color:var(--text); font-family:'DM Mono',monospace; font-size:11px;
+    vertical-align:middle;
+  }
+  tr:last-child td { border-bottom:none; }
+  tr:hover td { background:rgba(4,154,176,.06); }
+  .badge {
+    display:inline-block; padding:3px 8px; border-radius:4px; font-size:10px;
+    font-weight:700; letter-spacing:.05em;
+  }
+  .badge-P1 { background:rgba(237,0,0,.15); color:#ff4444; border:1px solid rgba(237,0,0,.35); }
+  .badge-P2 { background:rgba(234,91,12,.15); color:#FF7A3D; border:1px solid rgba(234,91,12,.35); }
+  .badge-P3 { background:rgba(217,119,6,.12); color:#B45309; border:1px solid rgba(217,119,6,.3); }
+  .badge-P4 { background:rgba(0,79,159,.2); color:#4D9FE8; border:1px solid rgba(0,79,159,.4); }
+  .badge-abierto { background:rgba(237,0,0,.1); color:#ff4444; border:1px solid rgba(237,0,0,.25); }
+  .badge-cerrado { background:rgba(103,173,47,.1); color:#67AD2F; border:1px solid rgba(103,173,47,.25); }
+  .badge-curso { background:rgba(255,213,0,.1); color:#D97706; border:1px solid rgba(255,213,0,.25); }
+  .cell-nombre { max-width:200px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text); font-weight:500; }
+  .cell-dur { color:var(--accent3); }
+  .cell-num { color:var(--accent4); }
+
+  /* CRITICIDAD LEGEND */
+  .crit-legend { display:flex; gap:16px; flex-wrap:wrap; padding:0 24px 16px; }
+  .crit-item { display:flex; align-items:center; gap:6px; font-size:11px; font-family:'DM Mono',monospace; color:var(--text2); }
+  .crit-dot { width:8px; height:8px; border-radius:2px; }
+
+  /* SECTION HEADER */
+  .section-head { display:flex; align-items:center; gap:12px; margin-bottom:4px; }
+  .section-head h2 { font-size:11px; font-weight:700; color:var(--claro-red); text-transform:uppercase; letter-spacing:.15em; }
+  .section-line { flex:1; height:2px; background:linear-gradient(90deg, var(--claro-red), transparent); }
+
+  /* TABS */
+  .tabs { display:flex; gap:2px; border-bottom:1px solid var(--border); padding:0 24px; }
+  .tab {
+    padding:10px 16px; font-size:11px; font-weight:700; letter-spacing:.08em;
+    text-transform:uppercase; color:var(--text3); cursor:pointer; border-bottom:2px solid transparent;
+    transition:.15s; font-family:'DM Mono',monospace;
+  }
+  .tab.active { color:var(--accent2); border-bottom-color:var(--accent2); }
+  .tab-content { display:none; }
+  .tab-content.active { display:block; }
+
+  /* Paginación */
+  .pagination { padding:12px 24px; display:flex; gap:8px; align-items:center; justify-content:flex-end; border-top:1px solid var(--border); }
+  .page-btn {
+    background:var(--surface); border:1px solid var(--border); color:var(--text2);
+    padding:5px 12px; border-radius:5px; font-size:11px; cursor:pointer; font-family:'DM Mono',monospace;
+    transition:.15s;
+  }
+  .page-btn:hover, .page-btn.active { background:var(--accent2); border-color:var(--accent2); color:#fff; }
+  .page-info { font-size:11px; color:var(--text3); font-family:'DM Mono',monospace; }
+
+  /* TOOLTIP override */
+  .tooltip-text { font-size:12px !important; }
+
+
+  /* MEETING SECTIONS */
+  .meeting-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .meeting-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+  .meeting-header {
+    padding:16px 20px; display:flex; align-items:center; gap:12px;
+    border-bottom:3px solid var(--mcolor,var(--claro-red));
+  }
+  .meeting-icon { width:38px; height:38px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; background:rgba(0,0,0,.05); }
+  .meeting-title { font-size:13px; font-weight:700; color:var(--text); }
+  .meeting-sub { font-size:11px; color:var(--text2); margin-top:2px; font-family:'DM Mono',monospace; }
+  .meeting-controls { padding:12px 20px; display:flex; align-items:center; gap:10px; border-bottom:1px solid var(--border); background:var(--surface2); }
+  .meeting-label { font-size:10px; color:var(--text3); font-family:'DM Mono',monospace; text-transform:uppercase; letter-spacing:.1em; flex-shrink:0; }
+  .meeting-select {
+    background:var(--surface); color:var(--text); border:1px solid var(--border);
+    border-radius:6px; padding:7px 12px; font-family:'Syne',sans-serif; font-size:12px;
+    cursor:pointer; outline:none; transition:.15s; flex:1; font-weight:600;
+  }
+  .meeting-select:focus { border-color:var(--mcolor,var(--claro-red)); box-shadow:0 0 0 2px rgba(205,23,25,.1); }
+  .meeting-empty { padding:36px 20px; text-align:center; color:var(--text3); font-family:'DM Mono',monospace; font-size:12px; }
+  .meeting-table { width:100%; border-collapse:collapse; }
+  .meeting-table th {
+    padding:8px 14px; text-align:left; font-size:9px; font-family:'DM Mono',monospace;
+    text-transform:uppercase; letter-spacing:.12em; color:var(--text3);
+    background:#f7f8fb; border-bottom:1px solid var(--border);
+  }
+  .meeting-table td {
+    padding:9px 14px; border-bottom:1px solid rgba(224,226,232,.6);
+    color:var(--text); font-family:'DM Mono',monospace; font-size:11px; vertical-align:middle;
+  }
+  .meeting-table tr:last-child td { border-bottom:none; }
+  .meeting-table tr.row-clickable:hover td { background:rgba(4,154,176,.07); }
+  .meeting-footer {
+    padding:10px 20px; display:flex; align-items:center; justify-content:space-between;
+    border-top:1px solid var(--border); background:#f7f8fb;
+  }
+  .meeting-count { font-size:11px; color:var(--text2); font-family:'DM Mono',monospace; font-weight:700; }
+  .meeting-crits { display:flex; gap:6px; flex-wrap:wrap; }
+  .cell-nombre-sm { max-width:220px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600; color:var(--text); }
+
+  /* MASIVOS SECTION */
+  .masivos-grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; }
+  .masivos-toggle { display:flex; gap:4px; margin-left:auto; }
+  .mtoggle-btn {
+    padding:3px 10px; border-radius:4px; font-size:10px; font-family:'DM Mono',monospace;
+    font-weight:700; cursor:pointer; border:1px solid var(--border);
+    background:var(--surface2); color:var(--text3); transition:.15s; letter-spacing:.05em;
+  }
+  .mtoggle-btn.active { background:var(--accent2); border-color:var(--accent2); color:#fff; }
+  .masivos-kpi-row { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; margin-bottom:16px; }
+  .mkpi {
+    background:var(--surface2); border:1px solid var(--border); border-radius:8px;
+    padding:12px 14px; position:relative; overflow:hidden;
+  }
+  .mkpi::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; background:var(--mkpi-color,var(--accent2)); }
+  .mkpi-label { font-size:9px; font-family:'DM Mono',monospace; color:var(--text3); text-transform:uppercase; letter-spacing:.1em; margin-bottom:4px; }
+  .mkpi-val { font-size:18px; font-weight:800; }
+  .mkpi-sub { font-size:10px; color:var(--text2); font-family:'DM Mono',monospace; margin-top:2px; }
+  .trend-up { color:var(--claro-red); } .trend-dn { color:var(--accent3); } .trend-eq { color:var(--text3); }
+
+  /* FICHA MODAL */
+  .ficha-overlay {
+    display:none; position:fixed; inset:0; background:rgba(0,0,0,.45);
+    z-index:500; align-items:center; justify-content:center; backdrop-filter:blur(3px);
+  }
+  .ficha-overlay.open { display:flex; }
+  .ficha-modal {
+    background:var(--surface); border:1px solid var(--border); border-radius:16px;
+    width:min(820px,95vw); max-height:90vh; overflow-y:auto;
+    box-shadow:0 16px 48px rgba(0,0,0,.18); animation:slideUp .2s ease;
+  }
+  @keyframes slideUp { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:translateY(0)} }
+  .ficha-header {
+    padding:20px 28px 16px; border-bottom:1px solid var(--border);
+    display:flex; align-items:flex-start; justify-content:space-between; gap:16px;
+    position:sticky; top:0; background:var(--surface); z-index:10;
+  }
+  .ficha-title { font-size:18px; font-weight:800; color:var(--text); flex:1; }
+  .ficha-meta { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:6px; }
+  .ficha-close {
+    width:32px; height:32px; border-radius:8px; border:1px solid var(--border);
+    background:var(--surface2); color:var(--text2); cursor:pointer; font-size:16px;
+    display:flex; align-items:center; justify-content:center; flex-shrink:0; transition:.15s;
+  }
+  .ficha-close:hover { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .ficha-body { padding:24px 28px; display:flex; flex-direction:column; gap:20px; }
+  .ficha-kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+  .fkpi {
+    background:var(--surface2); border:1px solid var(--border); border-radius:10px;
+    padding:14px 16px; display:flex; flex-direction:column; gap:4px;
+  }
+  .fkpi-label { font-size:9px; font-family:'DM Mono',monospace; color:var(--text3); text-transform:uppercase; letter-spacing:.1em; }
+  .fkpi-val { font-size:22px; font-weight:800; }
+  .fkpi-sub { font-size:10px; color:var(--text2); font-family:'DM Mono',monospace; }
+  .ficha-section-title {
+    font-size:10px; font-weight:700; color:var(--text3); text-transform:uppercase;
+    letter-spacing:.15em; font-family:'DM Mono',monospace; margin-bottom:8px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .ficha-section-title::after { content:''; flex:1; height:1px; background:var(--border); }
+  .ficha-text {
+    background:var(--surface2); border:1px solid var(--border); border-radius:8px;
+    padding:14px 16px; font-size:12px; color:var(--text2); line-height:1.75;
+  }
+  .ficha-grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .ficha-plan-item {
+    padding:12px 14px; background:var(--surface2); border:1px solid var(--border);
+    border-radius:8px; display:flex; flex-direction:column; gap:6px;
+  }
+  .ficha-plan-desc { font-size:12px; color:var(--text2); line-height:1.6; }
+  .ficha-plan-fecha { font-family:'DM Mono',monospace; font-size:10px; color:var(--accent4); }
+  tr.row-clickable { cursor:pointer; }
+  tr.row-clickable:hover td { background:rgba(205,23,25,.08) !important; }
+  .hint-expand { font-size:9px; color:var(--accent2); font-family:'DM Mono',monospace; opacity:.7; }
+
+  @media (max-width:900px) {
+    .kpi-row { grid-template-columns:1fr 1fr; }
+    .charts-grid, .charts-grid-3 { grid-template-columns:1fr; }
+    .main { padding:16px; }
+    .header { padding:16px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">
+    <div class="logo-dot"></div>
+    <div>
+      <div class="logo-text">Soporte Incidencias · ClaroVTR</div>
+      <div class="logo-title">Dashboard Semanal</div>
+    </div>
+  </div>
+  <div class="header-meta">
+    <div class="header-week" id="semanaActual">Cargando...</div>
+    <div>Datos cargados desde Excel</div>
+  </div>
+</div>
+
+<div class="upload-bar">
+  <button class="upload-btn" onclick="document.getElementById('fileInput').click()">⬆ Cargar Excel</button>
+  <input type="file" id="fileInput" accept=".xlsx,.xls" style="display:none" onchange="handleFileUpload(event)">
+
+  <!-- barra de progreso -->
+  <div id="progressWrap" style="display:none; flex:1; align-items:center; gap:10px;">
+    <div style="flex:1; background:#e0e2e8; border-radius:99px; height:8px; overflow:hidden;">
+      <div id="progressBar" style="height:100%; width:0%; background:var(--claro-teal); border-radius:99px; transition:width .3s ease;"></div>
+    </div>
+    <span id="progressLabel" style="font-family:'DM Mono',monospace; font-size:11px; color:var(--text2); white-space:nowrap; min-width:160px;"></span>
+  </div>
+
+  <!-- fuente activa -->
+  <div id="sourceBadge" style="display:flex; align-items:center; gap:10px; flex:1;">
+    <span id="sourceDot" style="width:9px; height:9px; border-radius:50%; background:#D97706; flex-shrink:0;"></span>
+    <div style="display:flex; flex-direction:column; gap:1px;">
+      <span id="sourceFilename" style="font-size:12px; font-weight:700; color:var(--text);">Datos precargados</span>
+      <span id="sourceSummary" style="font-family:'DM Mono',monospace; font-size:10px; color:var(--text3);">160 incidencias · Oct 2025 – Feb 2026 · Carga tu Excel para actualizar</span>
+    </div>
+  </div>
+</div>
+
+<div class="filters">
+  <div class="filter-group">
+    <span class="filter-label">Mes</span>
+    <select id="filterMes" onchange="applyFilters()">
+      <option value="all">Todos</option>
+    </select>
+  </div>
+  <div class="filter-sep"></div>
+  <div class="filter-group">
+    <span class="filter-label">Criticidad</span>
+    <select id="filterCrit" onchange="applyFilters()">
+      <option value="all">Todas</option>
+      <option value="P1">P1</option>
+      <option value="P2">P2</option>
+      <option value="P3">P3</option>
+      <option value="P4">P4</option>
+    </select>
+  </div>
+  <div class="filter-sep"></div>
+  <div class="filter-group">
+    <span class="filter-label">Servicio</span>
+    <div class="ms-wrap" id="msWrap">
+      <div class="ms-trigger" id="msTrigger" onclick="toggleMsDropdown()">
+        <span id="msLabel">Todos</span>
+      </div>
+      <div class="ms-dropdown" id="msDropdown">
+        <label class="ms-option ms-all"><input type="checkbox" id="msAll" onchange="toggleAllServicios(this)" checked> Todos</label>
+        <label class="ms-option"><input type="checkbox" class="ms-cb" value="Fijo" onchange="onServicioChange()" checked> Fijo</label>
+        <label class="ms-option"><input type="checkbox" class="ms-cb" value="Móvil" onchange="onServicioChange()" checked> Móvil</label>
+        <label class="ms-option"><input type="checkbox" class="ms-cb" value="Transversal" onchange="onServicioChange()" checked> Transversal</label>
+      </div>
+    </div>
+  </div>
+  <div class="filter-sep"></div>
+  <div class="filter-group">
+    <span class="filter-label">Dirección</span>
+    <select id="filterDir" onchange="applyFilters()">
+      <option value="all">Todas</option>
+      <option value="VPTI">VPTI</option>
+      <option value="VPTO">VPTO</option>
+      <option value="Digital">Digital</option>
+      <option value="GTM">GTM</option>
+    </select>
+  </div>
+</div>
+
+<div class="main">
+
+  <!-- KPIs -->
+  <div>
+    <div class="section-head"><h2>Resumen del período</h2><div class="section-line"></div></div>
+  </div>
+  <div class="kpi-row">
+    <div class="kpi-card" style="--kpi-color:var(--accent)">
+      <div class="kpi-label">Total Incidencias</div>
+      <div class="kpi-value" id="kpiTotal">—</div>
+      <div class="kpi-sub" id="kpiTotalSub">Período seleccionado</div>
+    </div>
+    <div class="kpi-card" style="--kpi-color:var(--accent4)">
+      <div class="kpi-label">Clientes Afectados</div>
+      <div class="kpi-value" id="kpiAfectados">—</div>
+      <div class="kpi-sub" id="kpiAfectadosSub">Acum. período</div>
+    </div>
+    <div class="kpi-card" style="--kpi-color:var(--accent3)">
+      <div class="kpi-label">MTTR Promedio</div>
+      <div class="kpi-value" id="kpiMTTR">—</div>
+      <div class="kpi-sub">Horas · solo incidencias con duración</div>
+    </div>
+    <div class="kpi-card" style="--kpi-color:var(--p1)">
+      <div class="kpi-label">RCAs Pendientes</div>
+      <div class="kpi-value" id="kpiRCA">—</div>
+      <div class="kpi-sub">Planes de acción abiertos</div>
+    </div>
+  </div>
+
+  <!-- CHARTS ROW 1 -->
+  <div>
+    <div class="section-head"><h2>Indicadores por mes</h2><div class="section-line"></div></div>
+  </div>
+  <div class="charts-grid">
+    <div class="chart-card">
+      <div class="chart-title"><span></span>Incidencias por mes y criticidad</div>
+      <canvas id="chartBarMes"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title"><span style="background:var(--accent4)"></span>Clientes afectados por mes</div>
+      <canvas id="chartAfectados"></canvas>
+    </div>
+  </div>
+
+  <div class="charts-grid-3">
+    <div class="chart-card">
+      <div class="chart-title"><span style="background:var(--accent)"></span>Distribución por criticidad</div>
+      <canvas id="chartDonuts"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title"><span style="background:var(--accent3)"></span>Por dirección técnica</div>
+      <canvas id="chartDir"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title"><span style="background:var(--p2)"></span>Por tipo de servicio</div>
+      <canvas id="chartServicio"></canvas>
+    </div>
+  </div>
+
+  <!-- NUEVO: Afectados por mes x criticidad -->
+  <div class="chart-card" style="grid-column:1/-1">
+    <div class="chart-title"><span style="background:var(--p1)"></span>Clientes afectados por mes — apertura por criticidad</div>
+    <canvas id="chartAfectadosCrit" style="max-height:220px"></canvas>
+  </div>
+
+  <!-- REUNIONES -->
+  <div>
+    <div class="section-head"><h2>Vista por reunión</h2><div class="section-line"></div></div>
+  </div>
+
+  <div class="meeting-grid">
+
+    <!-- MESA SEMANAL -->
+    <div class="meeting-card" style="--mcolor:var(--claro-red)">
+      <div class="meeting-header">
+        <div class="meeting-icon">📋</div>
+        <div>
+          <div class="meeting-title">Mesa Semanal — Incidencias</div>
+          <div class="meeting-sub">Reunión todos los martes · columna OBS PENDIENTES</div>
+        </div>
+      </div>
+      <div class="meeting-controls">
+        <span class="meeting-label">Seleccionar fecha</span>
+        <select class="meeting-select" id="selectMesa" onchange="renderMesa()">
+          <option value="">— Selecciona un martes —</option>
+        </select>
+      </div>
+      <div class="table-wrap" id="mesaTableWrap">
+        <div class="meeting-empty">Selecciona una fecha para ver las incidencias de esa mesa</div>
+      </div>
+      <div class="meeting-footer" id="mesaFooter" style="display:none">
+        <div class="meeting-count" id="mesaCount">—</div>
+        <div class="meeting-crits" id="mesaCrits"></div>
+      </div>
+    </div>
+
+    <!-- PRESENTACIÓN GG -->
+    <div class="meeting-card" style="--mcolor:var(--claro-blue)">
+      <div class="meeting-header">
+        <div class="meeting-icon">👤</div>
+        <div>
+          <div class="meeting-title">Presentación Gerente General</div>
+          <div class="meeting-sub">Incidencias relevantes · columna PRESENTACIÓN A ALFREDO</div>
+        </div>
+      </div>
+      <div class="meeting-controls">
+        <span class="meeting-label">Seleccionar fecha</span>
+        <select class="meeting-select" id="selectGG" onchange="renderGG()" style="border-color:transparent">
+          <option value="">— Selecciona una fecha —</option>
+        </select>
+      </div>
+      <div class="table-wrap" id="ggTableWrap">
+        <div class="meeting-empty">Selecciona una fecha para ver las incidencias programadas</div>
+      </div>
+      <div class="meeting-footer" id="ggFooter" style="display:none">
+        <div class="meeting-count" id="ggCount">—</div>
+        <div class="meeting-crits" id="ggCrits"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- FALLAS FIJO POR TECNOLOGIA Y MARCA -->
+  <div>
+    <div class="section-head"><h2>Fallas Fijo por tecnología y marca</h2><div class="section-line"></div></div>
+  </div>
+
+  <!-- KPIs último mes (Feb-26) -->
+  <div class="masivos-kpi-row" style="grid-template-columns:repeat(6,1fr)">
+    <div class="mkpi" style="--mkpi-color:var(--claro-red)">
+      <div class="mkpi-label">Total Claro Fijo</div>
+      <div class="mkpi-val">9.971</div>
+      <div class="mkpi-sub"><span class="trend-dn">↓ -50%</span> vs Ene</div>
+    </div>
+    <div class="mkpi" style="--mkpi-color:#fb8500">
+      <div class="mkpi-label">HFC Claro</div>
+      <div class="mkpi-val">3.388</div>
+      <div class="mkpi-sub"><span class="trend-dn">↓ -73%</span> vs Ene</div>
+    </div>
+    <div class="mkpi" style="--mkpi-color:#ffd166">
+      <div class="mkpi-label">FTTH Claro</div>
+      <div class="mkpi-val">609</div>
+      <div class="mkpi-sub"><span class="trend-dn">↓ -85%</span> vs Ene</div>
+    </div>
+    <div class="mkpi" style="--mkpi-color:var(--accent3)">
+      <div class="mkpi-label">NFTTH Claro</div>
+      <div class="mkpi-val">5.974</div>
+      <div class="mkpi-sub"><span class="trend-up">↑ +85%</span> vs Ene</div>
+    </div>
+    <div class="mkpi" style="--mkpi-color:#4361ee;grid-column:span 1">
+      <div class="mkpi-label">Total VTR Fijo</div>
+      <div class="mkpi-val">76.552</div>
+      <div class="mkpi-sub"><span class="trend-dn">↓ -8%</span> vs Ene</div>
+    </div>
+    <div class="mkpi" style="--mkpi-color:var(--claro-red);grid-column:span 1">
+      <div class="mkpi-label">HFC + FTTH + NFTTH VTR</div>
+      <div class="mkpi-val">38.622 / 12.846 / 25.084</div>
+      <div class="mkpi-sub">Feb-26</div>
+    </div>
+  </div>
+
+  <!-- Toggle vista -->
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
+    <span style="font-size:11px;color:var(--text3);font-family:'DM Mono',monospace;">VISTA:</span>
+    <div class="masivos-toggle">
+      <button class="mtoggle-btn active" id="mViewTotal" onclick="switchFijoView('total')">Total</button>
+      <button class="mtoggle-btn" id="mViewStack" onclick="switchFijoView('stack')">Bitácora vs Masivos</button>
+    </div>
+    <span style="font-size:11px;color:var(--text3);font-family:'DM Mono',monospace;margin-left:16px;">MARCA:</span>
+    <div class="masivos-toggle">
+      <button class="mtoggle-btn active" id="mBrandClaro" onclick="switchFijoMarca('Claro')">Claro</button>
+      <button class="mtoggle-btn active" id="mBrandVtr" onclick="switchFijoMarca('VTR')">VTR</button>
+    </div>
+  </div>
+
+  <div class="masivos-grid">
+    <div class="chart-card">
+      <div class="chart-title"><span style="background:#fb8500"></span>HFC — Claro vs VTR</div>
+      <canvas id="chartFijoHFC" style="max-height:220px"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title"><span style="background:var(--accent3)"></span>FTTH — Claro vs VTR</div>
+      <canvas id="chartFijoFTTH" style="max-height:220px"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title"><span style="background:#4361ee"></span>NFTTH — Claro vs VTR</div>
+      <canvas id="chartFijoNFTTH" style="max-height:220px"></canvas>
+    </div>
+  </div>
+
+  <!-- TABLAS CON TABS -->
+  <div>
+    <div class="section-head"><h2>Detalle de registros</h2><div class="section-line"></div></div>
+  </div>
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('incidencias',this)">Incidencias</div>
+      <div class="tab" onclick="switchTab('fricciones',this)">Fricciones</div>
+      <div class="tab" onclick="switchTab('rca',this)">Seguimiento RCA</div>
+    </div>
+
+    <!-- Incidencias -->
+    <div class="tab-content active" id="tab-incidencias">
+      <div class="table-header">
+        <div class="table-title">Registro de incidencias</div>
+        <div class="table-count" id="tableCount">—</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Incidencia</th>
+              <th>Servicio</th>
+              <th>Crit.</th>
+              <th>Dir. Técnica</th>
+              <th>Afectados</th>
+              <th>Duración (hrs)</th>
+              <th>Estado RCA</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+      <div class="pagination">
+        <span class="page-info" id="pageInfo">—</span>
+        <button class="page-btn" id="btnPrev" onclick="changePage(-1)">‹ Ant</button>
+        <button class="page-btn" id="btnNext" onclick="changePage(1)">Sig ›</button>
+      </div>
+    </div>
+
+    <!-- Fricciones -->
+    <div class="tab-content" id="tab-fricciones">
+      <div class="table-header">
+        <div class="table-title">Bitácora de Fricciones</div>
+        <div class="table-count" id="friccionesCount">—</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha Ingreso</th>
+              <th>Fricción</th>
+              <th>Tipo</th>
+              <th>Servicio</th>
+              <th>Marca</th>
+              <th>Responsable CX</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody id="friccionesBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- RCA -->
+    <div class="tab-content" id="tab-rca">
+      <div class="table-header">
+        <div class="table-title">Seguimiento de Planes de Acción (RCA)</div>
+        <div class="table-count" id="rcaCount">—</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Incidencia</th>
+              <th>Servicio</th>
+              <th>Criticidad</th>
+              <th>Fecha Solución</th>
+              <th>Estado Plan</th>
+              <th>FEN</th>
+            </tr>
+          </thead>
+          <tbody id="rcaBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /main -->
+
+<!-- FICHA MODAL -->
+<div class="ficha-overlay" id="fichaOverlay" onclick="closeFichaIfBg(event)">
+  <div class="ficha-modal">
+    <div class="ficha-header">
+      <div>
+        <div class="ficha-title" id="fichaNombre">—</div>
+        <div class="ficha-meta">
+          <span class="badge" id="fichaCrit">—</span>
+          <span style="font-family:'DM Mono',monospace;font-size:11px;color:var(--text3)" id="fichaFecha">—</span>
+          <span style="font-family:'DM Mono',monospace;font-size:11px;color:var(--text3)" id="fichaDirTec">—</span>
+          <span style="font-family:'DM Mono',monospace;font-size:11px;color:var(--text3)" id="fichaFen">—</span>
+        </div>
+      </div>
+      <button class="ficha-close" onclick="closeFicha()">✕</button>
+    </div>
+    <div class="ficha-body">
+      <!-- KPIs -->
+      <div class="ficha-kpis">
+        <div class="fkpi">
+          <div class="fkpi-label">Inicio</div>
+          <div class="fkpi-val" style="font-size:14px;color:var(--text)" id="fichaInicio">—</div>
+        </div>
+        <div class="fkpi">
+          <div class="fkpi-label">Fin</div>
+          <div class="fkpi-val" style="font-size:14px;color:var(--text)" id="fichaFin">—</div>
+        </div>
+        <div class="fkpi">
+          <div class="fkpi-label">Duración</div>
+          <div class="fkpi-val" style="color:var(--accent3)" id="fichaDuracion">—</div>
+          <div class="fkpi-sub">horas</div>
+        </div>
+        <div class="fkpi">
+          <div class="fkpi-label">Clientes Afectados</div>
+          <div class="fkpi-val" style="color:var(--accent4)" id="fichaAfectados">—</div>
+        </div>
+      </div>
+      <!-- Afectados desglose -->
+      <div id="fichaAfectadosGrid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;"></div>
+      <!-- Diagnóstico -->
+      <div>
+        <div class="ficha-section-title">Diagnóstico — ¿Qué ocurrió?</div>
+        <div class="ficha-text" id="fichaDetalle">—</div>
+      </div>
+      <!-- Causa raíz -->
+      <div>
+        <div class="ficha-section-title">Causa Raíz</div>
+        <div class="ficha-text" id="fichaCausa">—</div>
+      </div>
+      <!-- Mitigación y Plan -->
+      <div class="ficha-grid2">
+        <div>
+          <div class="ficha-section-title">Plan de Contingencia / Mitigación</div>
+          <div class="ficha-text" id="fichaMitigacion">—</div>
+        </div>
+        <div>
+          <div class="ficha-section-title">Acciones Futuras / Correcciones</div>
+          <div class="ficha-plan-item">
+            <div class="ficha-plan-desc" id="fichaAcciones">—</div>
+            <div class="ficha-plan-fecha" id="fichaFechaSol">—</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// DATA EMBEBIDA
+// ============================================================
+const RAW_DATA = {
+  incidencias: [{"fecha":"2025-10-01","nombre":"Boton de pago express convergente","servicio":"Transversal","marca":"Claro y VTR","fijo_claro":0,"fijo_vtr":4415,"movil_claro":555,"movil_vtr":0,"inicio":"2025-10-01 11:40","fin":"2025-10-01 12:33","duracion_hrs":0.88,"dir_tecnica":"Digital","criticidad":"P3","detalle":"Clientes no pueden realizar pagos para marcas Claro y VTR de forma intermitente a través del pago Express.","causa_raiz":"Un nuevo proceso de monitoreo, implementado la semana del 23 de septiembre, generó un aumento significativo en el consumo de recursos de la base de datos.","estado_rca":"","mitigacion":"Durante los eventos, se ejecutaron migraciones de sitio para intentar recuperar la operación. La solución definitiva que estabilizó el servicio fue identificar, comentar y deshabilitar temporalmente el proceso que estaba generando la sobrecarga en la base de datos.","acciones":"Optimización del Proceso: El proceso de monitoreo responsable del incidente está siendo ajustado por el equipo de desarrollo. No se volverá a habilitar hasta que su optimización haya sido validada íntegramente para garantizar que no genere nuevos impactos.","fecha_sol_acciones":"2026-10-01","fen":"5373284","mesa_semanal":null,"presentacion_gg":null,"total_afectados":4970},{"fecha":"2025-10-01","nombre":"SSO Claro","servicio":"Transversal","marca":"Claro","fijo_claro":23774,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-10-01 12:45","fin":"2025-10-01 17:30","duracion_hrs":4.75,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Se presentó una falla masiva regional en la plataforma de autenticación Single Sign-On (SSO), que causó la imposibilidad total de los clientes para iniciar sesión (login) en las plataformas de autogestión, principalmente la App Mi Claro y la Sucursal Virtual.","causa_raiz":"Falla masiva regional debido a la pérdida de infraestructura en la plataforma Openshift, perteneciente al proveedor Telcel en México.","estado_rca":"","mitigacion":"El equipo de F5 de Telcel aplicó un workaround (WA) que consistió en forzar el desvío del tráfico del SSO de México hacia el de Colombia para intentar restablecer el servicio.pero esto provoco intermitencias en nuestra localidad. Solución final México recuperó su infraestructura ,recuperando el SSO de México y establizando nuestro SSO de Colombia.","acciones":"Recuperqación de Infraestructura por Mexico. Ademas de trabajos con Colombia","fecha_sol_acciones":"2026-10-01","fen":"5373457","mesa_semanal":null,"presentacion_gg":null,"total_afectados":23774},{"fecha":"2025-10-06","nombre":"Corte Fibra Rancagua","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":316,"movil_claro":0,"movil_vtr":0,"inicio":"2025-10-06 09:36","fin":"2025-10-06 20:17","duracion_hrs":10.68,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes FTTH sin servicio de TV, Telef, Inet (3 nodos) comuna Rancagua","causa_raiz":"Corte de fibra óptica por arrastre","estado_rca":"","mitigacion":"Se aplica contención a nodos afectados","acciones":"SIN INFORMACION","fecha_sol_acciones":"N/A","fen":"5386239","mesa_semanal":null,"presentacion_gg":null,"total_afectados":316},{"fecha":"2025-10-07","nombre":"Aplicativos Claro","servicio":"Transversal","marca":"Claro","fijo_claro":0,"fijo_vtr":0,"movil_claro":533,"movil_vtr":0,"inicio":"2025-10-07 20:45","fin":"2025-10-07 22:19","duracion_hrs":1.57,"dir_tecnica":"VPTI","criticidad":"P2","detalle":"Sin acceso aplicativos CLARO. ONE, HelpDesk, Tipifica, QDN, SV, Pago Express, Georeferenciador, Somos Clave","causa_raiz":"Ingreso de línea de comando en un equipo CORE - con una inconsistencia de argumento.","estado_rca":"","mitigacion":"Se restaura a configuración original en equipo CORE","acciones":"Se restaura a configuración original en equipo CORE.","fecha_sol_acciones":"2025-10-07","fen":"5388759","mesa_semanal":null,"presentacion_gg":null,"total_afectados":533},{"fecha":"2025-10-08","nombre":"Lentitud WebCenter Tivo","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":403,"movil_claro":0,"movil_vtr":0,"inicio":"2025-10-08 12:39","fin":"2025-10-09 04:00","duracion_hrs":15.35,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Lentitud consulta al Web Center Tivo (tiempo habitual 5 seg, pasa a 20 seg durante la falla)","causa_raiz":"Lentitud en API de proveedor Evolution por caída de uno de sus nodos","estado_rca":"","mitigacion":"Soporte TV realiza escalamiento a proveedor Evolution","acciones":"SIN INFORMACION","fecha_sol_acciones":"N/A","fen":"5389565","mesa_semanal":null,"presentacion_gg":null,"total_afectados":403},{"fecha":"2025-10-08","nombre":"Recuperación Credenciales SV","servicio":"Fijo","marca":"Claro y VTR","fijo_claro":62,"fijo_vtr":357,"movil_claro":0,"movil_vtr":0,"inicio":"2025-10-08 22:06","fin":"2025-10-08 23:40","duracion_hrs":1.57,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Falla en flujo recovery password SV VTR","causa_raiz":"En logs de WS02 se detecta excepciones(PasswordRecoveryException) provocando fallos en el flujo de recovery password.","estado_rca":"","mitigacion":"Solucionado/Sin Intervencion","acciones":"Recreación de pods en EKS – AWS Implementación monitoreo HealthCheck de WSO2 en Zabbix.","fecha_sol_acciones":"2025-10-14","fen":"5390184","mesa_semanal":null,"presentacion_gg":null,"total_afectados":419},{"fecha":"2025-10-09","nombre":"Segmento IP Alto Hospicio","servicio":"Fijo","marca":"","fijo_claro":0,"fijo_vtr":55,"movil_claro":0,"movil_vtr":0,"inicio":"2025-10-09 09:33","fin":"2025-10-10 17:40","duracion_hrs":32.12,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes FTTH Neutra sin salida a internet (asociado a 1 segmento)","causa_raiz":"Por ejecución de SIN 494960 , queda fuera de configuración segmento de IP 201.214.111.0/24, dejando a clientes sin salida a internet","estado_rca":"","mitigacion":"Contención de Truckrolls","acciones":"SIN INFORMACION","fecha_sol_acciones":"N/A","fen":"5393462","mesa_semanal":null,"presentacion_gg":null,"total_afectados":55},{"fecha":"2025-10-10","nombre":"Corte Fibra Paine","servicio":"Fijo","marca":"","fijo_claro":0,"fijo_vtr":1153,"movil_claro":0,"movil_vtr":0,"inicio":"2025-10-10 18:12","fin":"2025-10-11 12:24","duracion_hrs":18.2,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes FTTH VTR pertenecientes a la comuna de Buin sin servicio","causa_raiz":"Corte de Fibra óptica","estado_rca":"","mitigacion":"Contención","acciones":"contención","fecha_sol_acciones":"N/A","fen":"5393735","mesa_semanal":null,"presentacion_gg":null,"total_afectados":1153},{"fecha":"2025-10-10","nombre":"SSO Regional Openshift","servicio":"Transversal","marca":"","fijo_claro":7860,"fijo_vtr":0,"movil_claro":7500,"movil_vtr":0,"inicio":"2025-10-10 10:00","fin":"2025-10-11 11:30","duracion_hrs":25.5,"dir_tecnica":"VPTI","criticidad":"P2","detalle":"Falla masiva regional debido a la pérdida de infraestructura en la plataforma Openshift, perteneciente al proveedor Telcel en México.","causa_raiz":"Corte fibra internacional en México (AMX/TELCEL), generando timeout del servicio. Solución: Revisión y cambio de arquitectura de Servicios y Balanceo de SSO entre las 2 regiones MX y CO.","estado_rca":"","mitigacion":"Se realiza georedundancia de forma exitosa","acciones":"Revisión y cambio de arquitectura de Servicios y Balanceo de SSO entre las 2 regiones MX y CO.","fecha_sol_acciones":"2026-10-16","fen":"5392947","mesa_semanal":null,"presentacion_gg":null,"total_afectados":15360},{"fecha":"2025-10-11","nombre":"TV Análoga Llanquihue","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":1136,"movil_claro":0,"movil_vtr":0,"inicio":"2025-10-11 00:00","fin":"2025-10-13 19:17","duracion_hrs":67.28,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes sin TV análoga en comuna de Llanquihue (red solo cable)","causa_raiz":"Falla en amplificador RF","estado_rca":"","mitigacion":"Contención","acciones":"contención","fecha_sol_acciones":"N/A","fen":"5397224","mesa_semanal":null,"presentacion_gg":null,"total_afectados":1136},{"fecha":"2025-10-13","nombre":"Telefonía HFC Post Migración","servicio":"Fijo","marca":"","fijo_claro":2661,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-10-13 14:00","fin":"2025-10-15 03:00","duracion_hrs":37.0,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"","causa_raiz":"","estado_rca":"","mitigacion":"Contención","acciones":"contención","fecha_sol_acciones":"N/A","fen":"5397061","mesa_semanal":null,"presentacion_gg":null,"total_afectados":2661},{"fecha":"2025-10-14","nombre":"Internet OnNet Puente Alto","servicio":"Fijo","marca":"","fijo_claro":3206,"fijo_vtr":8548,"movil_claro":0,"movil_vtr":0,"inicio":"2025-10-14 11:31","fin":"2025-10-14 15:21","duracion_hrs":3.83,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes sin servicio pertenecientes a OLT GMIS (Puente alto / La Florida)","causa_raiz":"Ausencia de energía eléctrica, falla en etapa de transferencia de respaldo en sitio técnico de Gabriela Mistral por parte de OnNet afectando a OLT GMIS 2, 4, 5 y 6","estado_rca":"","mitigacion":"Falla Electrica","acciones":"","fecha_sol_acciones":"N/A","fen":"5398057","mesa_semanal":null,"presentacion_gg":null,"total_afectados":11754},{"fecha":"2025-10-14","nombre":"Telefonía NFTT Migrados VTR Fijo","servicio":"Fijo","marca":"","fijo_claro":0,"fijo_vtr":24,"movil_claro":0,"movil_vtr":0,"inicio":"2025-10-14 17:40","fin":"2025-10-15 01:00","duracion_hrs":7.33,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Cliente migrados HFC a NFTT sin recibir llamados en telefonía fija","causa_raiz":"Tabla de interceptación en 100% uso.","estado_rca":"","mitigacion":"Borrado de 2500 líneas fuera de servicio para liberar disponibilidad","acciones":"Se escala con sistemas TI, revisión del proceso de borrado de líneas Migración de líneas a nueva central vC20","fecha_sol_acciones":"2025-11-01","fen":"5398657","mesa_semanal":null,"presentacion_gg":null,"total_afectados":24},{"fecha":"2025-10-14","nombre":"Firewall Corporativo","servicio":"Transversal","marca":"Claro y VTR","fijo_claro":426,"fijo_vtr":1233,"movil_claro":650,"movil_vtr":0,"inicio":"2025-10-14 08:30","fin":"2025-10-14 10:10","duracion_hrs":1.67,"dir_tecnica":"VPTI","criticidad":"P2","detalle":"Los usuarios del edificio y sucursales no podían acceder a aplicaciones corporativas que requerían recursos de salida a internet, afectando la operación, ventas y atención al cliente.","causa_raiz":"Problema se originó con la implementación de un nuevo firewall Check Point, parte del proyecto Renovación de seguridad Perimetral (SIN 340697","estado_rca":"","mitigacion":"Se realizó un rollback a la configuración del firewall, revirtiendo los cambios que se habían implementado SIN 340697","acciones":"Rollback","fecha_sol_acciones":"2026-10-14","fen":"5397844","mesa_semanal":null,"presentacion_gg":null,"total_afectados":2309},{"fecha":"2025-10-15","nombre":"Recuperar Contraseña Sucursal Virtual","servicio":"Transversal","marca":"Claro y VTR","fijo_claro":0,"fijo_vtr":6881,"movil_claro":0,"movil_vtr":0,"inicio":"2025-10-15 14:40","fin":"2025-10-16 00:00","duracion_hrs":9.33,"dir_tecnica":"Digital","criticidad":"P2","detalle":"Clientes no pueden recuperar su contraseña desde la Sucursal Virtual, impidiendo el acceso a su cuenta.","causa_raiz":"Problema fue causado por una actualización reciente en el sistema.","estado_rca":"","mitigacion":"El equipo Digital ejecuta rollback de dicho cambio y restauró la versión anterior que funcionaba correctamente","acciones":"Acuerdos: - Digital informará mediante proceso TI de sus liberaciones. - Digital no intervendrá en componentes del producto WSO2, se ser requerido, pasará por proceso de Ti a través de su proveedor Snoop.","fecha_sol_acciones":"2025-10-01","fen":"5399975","mesa_semanal":null,"presentacion_gg":null,"total_afectados":6881},{"fecha":"2025-10-16","nombre":"Visualización Boletas PDF VTR-Andes","servicio":"Fijo","marca":"VTR","fijo_claro":106,"fijo_vtr":4628,"movil_claro":0,"movil_vtr":0,"inicio":"2025-10-16 17:42","fin":"2025-10-16 20:10","duracion_hrs":2.47,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Usuarios no visualizan correctamente en su documento PDF desde Sucursal Virtual VTR-Andes","causa_raiz":"Pendiente RCA por parte de Sovos","estado_rca":"","mitigacion":"Pendiente RCA por parte de Sovos","acciones":"Solucion implementada por Sovos","fecha_sol_acciones":"2026-10-17","fen":"5401394","mesa_semanal":null,"presentacion_gg":null,"total_afectados":4734},{"fecha":"2025-10-17","nombre":"Aprovisionamiento Plataforma Neutra","servicio":"Fijo","marca":"Claro y VTR","fijo_claro":0,"fijo_vtr":1500,"movil_claro":0,"movil_vtr":0,"inicio":"2025-10-17 10:33","fin":"2025-10-17 19:00","duracion_hrs":8.45,"dir_tecnica":"VPTI","criticidad":"P2","detalle":"Problemas de aprovisionamiento en plataforma NEUTRA","causa_raiz":"Se genera inconsistencia en el inventario interno Blueplanet posterior a un issue en el proceso batch automático de cuadratura de datos, esta situación afecto un número limitado de recursos previamente asignados impidiendo su posterior activación.","estado_rca":"","mitigacion":"Se procedió a la restitución de la información afectada en el inventario corrigiendo los atributos de los recursos involucrados, se validó su consistencia en los sistemas de gestión del servicio, normalizando el proceso de activación","acciones":"Se han reforzado los controles automáticos para la ejecución de procesos de batch, incorporando validaciones adicionales para asegurar la integridad de los datos.","fecha_sol_acciones":"2025-10-17","fen":"5402053","mesa_semanal":null,"presentacion_gg":null,"total_afectados":1500},{"fecha":"2025-10-17","nombre":"Ingreso a Somos Clave","servicio":"Transversal","marca":"Claro y VTR","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-10-17 07:40","fin":"2025-10-17 09:19","duracion_hrs":1.65,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"Asesores de Call Center no pueden ingresar a somos clave","causa_raiz":"Pendiente","estado_rca":"","mitigacion":"Reinicio de servicio de IDM en nuevos Nodos","acciones":"Se cambio la arquitectura y la logica del servicio de IDM. Somos Clave no ocupará Doble Factor","fecha_sol_acciones":"2025-10-17","fen":"5401925","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-10-18","nombre":"Canal CHV señal SD/HD sobre red HFC Claro","servicio":"Fijo","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-10-18 15:51","fin":"2025-10-18 16:39","duracion_hrs":0.8,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes Claro HFC/ IPTV con audio intermitente en canal CHV SD y HD","causa_raiz":"Falla en receptor satélite, provoca intermitencia en audio.","estado_rca":"","mitigacion":"Se conmuta fuente hacia señal aérea.","acciones":"contención","fecha_sol_acciones":"N/A","fen":"5403527","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-10-18","nombre":"Sin Acceso a Somos Clave","servicio":"Transversal","marca":"Claro y VTR","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-10-18 14:05","fin":"2025-10-18 14:56","duracion_hrs":0.85,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"Asesores de Call Center no pueden ingresar a somos clave","causa_raiz":"Problemas en balanceo de IDM","estado_rca":"","mitigacion":"Regularización de balanceo a nivel de IDM","acciones":"Se cambio la arquitectura y la logica del servicio de IDM. Somos Clave no ocupará Doble Factor","fecha_sol_acciones":"2025-10-18","fen":"5403533","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-10-20","nombre":"HFC La Florida","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":9161,"movil_claro":0,"movil_vtr":0,"inicio":"2025-10-20 15:50","fin":"2025-10-20 17:10","duracion_hrs":1.33,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"No aplica, falla de energía domiciliaria","causa_raiz":"","estado_rca":"","mitigacion":"Corte Energia","acciones":"","fecha_sol_acciones":"N/A","fen":"5406394","mesa_semanal":null,"presentacion_gg":null,"total_afectados":9161},{"fecha":"2025-10-21","nombre":"Lentitud Andes","servicio":"Transversal","marca":"VTR","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-10-21 16:35","fin":"2025-10-21 17:00","duracion_hrs":0.42,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"Se detectó lentitud en la plataforma Andes, afectando principalmente las pestañas del perfil de facturación. Esta condición impactó la gestión operativa del Contact Center VTR Fijo y Móvil, impidiendo la atención fluida de consultas de clientes. (Se detectó un problema de rendimiento en la base de datos AIA, lo que provocó lentitud temporal en el CRM Andes.)","causa_raiz":"Se detectó un problema de rendimiento en la base de datos AIA","estado_rca":"","mitigacion":"","acciones":"Se realizo una mantención adicional de AIA el miércoles donde además de lo programado para purgar se puso énfasis en la reconstrucción de los índices de esa tabla","fecha_sol_acciones":"2025-10-21","fen":"5409479","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-10-23","nombre":"Depuración Cuentas Acceso Andes y One","servicio":"Transversal","marca":"Claro y VTR","fijo_claro":3539,"fijo_vtr":5029,"movil_claro":11452,"movil_vtr":534,"inicio":"2025-10-23 08:10","fin":"2025-10-23 18:10","duracion_hrs":10.0,"dir_tecnica":"VPTI","criticidad":"P2","detalle":"","causa_raiz":"","estado_rca":"","mitigacion":"protocolos de gestión d ecuentas","acciones":"","fecha_sol_acciones":"2025-10-01","fen":"5412099","mesa_semanal":null,"presentacion_gg":null,"total_afectados":20554},{"fecha":"2025-10-23","nombre":"Error conectividad aplicativos","servicio":"Transversal","marca":"","fijo_claro":0,"fijo_vtr":412,"movil_claro":0,"movil_vtr":0,"inicio":"2025-10-23 08:10","fin":"2025-10-23 10:45","duracion_hrs":2.58,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Problemas en proxyreverso","causa_raiz":"Pendiente RCA","estado_rca":"","mitigacion":"Regularización de IPS publicas en proxy reverso","acciones":"Se realizaron correcciones en el equipo de comunicación (balanceador) para recuperar los servicios","fecha_sol_acciones":"2026-10-23","fen":"5411623","mesa_semanal":null,"presentacion_gg":null,"total_afectados":412},{"fecha":"2025-10-24","nombre":"Lentitud en Captura Facial Móvil","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":45,"movil_vtr":0,"inicio":"2025-10-24 10:20","fin":"2025-10-24 11:05","duracion_hrs":null,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"No se puede finalizar ventas en Front venta convergente.","causa_raiz":"Pendiente RCA","estado_rca":"","mitigacion":"De acuerdo a lo conversado con el proveedor estos fueron casos de borde (REVISAR)","acciones":"Ver opción de soporte personalizado con (Fecha de entrega de solución el 07/11 -> Jose Miguel Miranda )","fecha_sol_acciones":"N/A","fen":"5413050","mesa_semanal":null,"presentacion_gg":null,"total_afectados":45},{"fecha":"2025-10-30","nombre":"Claro Fijo HFC Estación Central","servicio":"Fijo","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-10-30 11:02","fin":"2025-10-30 16:01","duracion_hrs":4.98,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes sin servicio Nodo HFC ECT031 red Claro (24 clientes)","causa_raiz":"Corte de Fibra óptica ruta primaria.","estado_rca":"","mitigacion":"Conmutación a ruta secundaria (Atenuada)","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5421108","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-10-30","nombre":"Órdenes Detenidas OSM VTR FTTH","servicio":"Fijo","marca":"","fijo_claro":30,"fijo_vtr":49,"movil_claro":0,"movil_vtr":0,"inicio":"2025-10-30 09:28","fin":"2025-10-30 18:00","duracion_hrs":8.53,"dir_tecnica":"VPTI","criticidad":"P2","detalle":"Ordenes detenidas en OSM","causa_raiz":"Problema originado en directorio de archivos del host posmprd05el (172.17.216.54).","estado_rca":"","mitigacion":"Se realiza WA masivo para la ordenes con error, En etapa de validaciones. a nivel tecnico se subieron los nodos weblogic con los recursos mínimos","acciones":"Pendiente RCA (Capacidad de la maquinas -> domingo vamos a tener implementadas las mejoras)","fecha_sol_acciones":"2025-11-09","fen":"5421188","mesa_semanal":null,"presentacion_gg":null,"total_afectados":79},{"fecha":"2025-11-01","nombre":"Suspensión Servicio Andes VTR Fijo","servicio":"Fijo","marca":"","fijo_claro":0,"fijo_vtr":901,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-01 07:00","fin":"2025-11-01 12:17","duracion_hrs":5.28,"dir_tecnica":"VPTI","criticidad":"P2","detalle":"Luego del pago del cliente no se gatilla orden de reanudación para activar el servicio.","causa_raiz":"Clientes Fijo VTR Activos en Andes con servicios suspendidos y con pago realizados. Lentitud en el proceso de activación de clientes suspendidos por deuda impaga.","estado_rca":"","mitigacion":"Regularización de clientes 1 a 1: OK","acciones":"1 (VPTI) Revisión y nuevo monitoreo/alarma de proceso interno de Siebel (Auto Asset). 2 (VPTI) Evaluación de capacidades de las plataformas para asegurar aumento de volumetría de transacciones. 3 (CX y Cobranza) Cambio de calendario de proceso de suspensión por cobranza para ejecución solo en días hábiles.","fecha_sol_acciones":"2025-11-01","fen":"5424092","mesa_semanal":null,"presentacion_gg":null,"total_afectados":901},{"fecha":"2025-11-03","nombre":"Intermitencia SAP en Sucursales","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-03 18:00","fin":"2025-11-04 00:15","duracion_hrs":null,"dir_tecnica":"VPTI","criticidad":"P2","detalle":"Problemas en la venta y post venta ya que SAP estaba con intermitencias.","causa_raiz":"Falla de hardware sobre la tarjeta FPC 2 del Juniper MX480","estado_rca":"","mitigacion":"Se realiza el RMA de la tarjeta y se crea WA en conjunto con ingeniería AMX y diferentes áreas del NOC de Argentina.","acciones":"Se realiza actividad de alta disponibilidad por parte de GSOC","fecha_sol_acciones":"2026-11-25","fen":"5426740","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-11-03","nombre":"Aprovisionamiento OSM Detenido","servicio":"Fijo","marca":"","fijo_claro":0,"fijo_vtr":250,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-03 12:00","fin":"2025-11-03 14:07","duracion_hrs":2.12,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Los clientes no pudieron aprovisionar servicios Hogar, lo que impidió activar nuevas instalaciones, realizar migraciones, completar reparaciones y ejecutar reanudaciones después del pago.","causa_raiz":"Se definió que no fue un problema del producto OSM. SeSR 3-42697662991. Se observo perdidas de archivos sobre el ZFS del producto OSM, generando que el producto no funcionara de forma correcta, adicional crash sobre weblogic ocasionando reinicio automático.","estado_rca":"Entregado","mitigacion":"Reinicio escalonado del BUS de servicios. Se procedió realizar una restauración del ZFS que es compartido por todas las maquina de OSM (posmprd01el, posmprd02el, posmprd03el, posmprd04el, posmprd05el, posmprd06el).","acciones":"Se esta trabajando en colocar un punto de montaje sobre las maquina productiva PCA con la finalidad de mantener un backup actualizado, para la finalidad de disminuir los tiempo del incidente.","fecha_sol_acciones":"2025-11-13","fen":"5426225","mesa_semanal":null,"presentacion_gg":null,"total_afectados":250},{"fecha":"2025-11-03","nombre":"Falla servicio HFC Iquique","servicio":"Fijo","marca":"","fijo_claro":0,"fijo_vtr":230,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-03 21:06","fin":"2025-11-04 14:12","duracion_hrs":17.1,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes red VTR HFC sin servicio fijo de Inet, Telef y TV en comuna de Iquique (Nodo 22)","causa_raiz":"Corte de cable 540 por carga alta.","estado_rca":"","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5426835","mesa_semanal":null,"presentacion_gg":null,"total_afectados":230},{"fecha":"2025-11-04","nombre":"Problema intervención asegurada Neutra","servicio":"Fijo","marca":"","fijo_claro":49,"fijo_vtr":156,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-04 10:25","fin":"2025-11-04 12:03","duracion_hrs":1.63,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Clientes con órdenes NFTT asociadas a instalaciones, migraciones y reparaciones experimentaron demoras prolongadas o imposibilidad temporal para iniciar la intervención asegurada, afectando la activación y gestión de sus servicios.","causa_raiz":"Problemas en nodos weblogic de OSM en analisis bajo SR 3-42697662991.","estado_rca":"","mitigacion":"Reinicio escalonado del BUS de servicios","acciones":"n/a","fecha_sol_acciones":"N/A","fen":"5427841","mesa_semanal":null,"presentacion_gg":null,"total_afectados":205},{"fecha":"2025-11-04","nombre":"Corte fibra HFC Arica","servicio":"Fijo","marca":"","fijo_claro":0,"fijo_vtr":141,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-04 14:24","fin":"2025-11-04 20:46","duracion_hrs":6.37,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes red VTR HFC sin servicio fijo de Inet, Telef y TV en comuna de Arica (Nodo 59)","causa_raiz":"Corte de Fibra óptica por carga alta","estado_rca":"","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5428172","mesa_semanal":null,"presentacion_gg":null,"total_afectados":141},{"fecha":"2025-11-05","nombre":"Equipos ONT ZTE 2x2 no navegan","servicio":"Fijo","marca":"","fijo_claro":3,"fijo_vtr":90,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-05 10:00","fin":"2025-11-07 14:38","duracion_hrs":52.63,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"","causa_raiz":"","estado_rca":"","mitigacion":"Plan de contingencia / mitigación: Coordinación con áreas técnicas y TI/GSA para revisión del lote, pruebas de reemplazo y control de equipos distribuidos; monitoreo de instalaciones en curso. Impacto cliente: Imposibilidad de navegación en nuevas altas o reparaciones. Sin impacto directo en clientes con servicios ya activos.","acciones":"","fecha_sol_acciones":"No se gestion por IM","fen":"5434259","mesa_semanal":null,"presentacion_gg":null,"total_afectados":93},{"fecha":"2025-11-05","nombre":"Falla autenticación SSO Claro – App y Sucursal Virtual","servicio":"Transversal","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-05 13:50","fin":"2025-11-05 15:05","duracion_hrs":1.25,"dir_tecnica":"Digital","criticidad":"P2","detalle":"Los clientes no pudieron ingresar (loguear) en la App de Clientes, Sucursal Virtual ni en las plataformas OTT, afectando tanto a usuarios nuevos como a clientes previamente autenticados, quienes no podían visualizar sus servicios ni gestionar operaciones en línea.","causa_raiz":"Falla en el site de Colombia (Telcel)","estado_rca":"","mitigacion":"Conmutación manual del tráfico al site de México","acciones":"Prueba y puesta en marcha de georedundancia para el flujo Proyecto nuevo SSO Clientes","fecha_sol_acciones":"05/11/2025 · TBD","fen":"5429830","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-11-05","nombre":"Visualización Boletas PDF Claro y VTR-Andes","servicio":"Transversal","marca":"","fijo_claro":382,"fijo_vtr":1511,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-05 11:26","fin":"2025-11-05 13:05","duracion_hrs":1.65,"dir_tecnica":"VPTI","criticidad":"P2","detalle":"La falla impidió que los clientes de VTR Fijo, Claro Fijo y VTR Móvil pudieran visualizar o descargar su boleta desde los canales digitales, imposibilitando el acceso al monto facturado, detalle de cobros y documentos necesarios para validar pagos, revisar consumos o gestionar reclamos. Adicionalmente, el Contact Center no podía visualizar las boletas en Andes, lo que limitó la capacidad de los ejecutivos para apoyar al cliente, explicar cargos, entregar información precisa o resolver solicitudes asociadas a facturación.","causa_raiz":"inconveniente se originó por una falla en la comunicación entre el componente encargado de mostrar los documentos y el servicio que genera los códigos de barras necesarios para su correcta visualización","estado_rca":"","mitigacion":"Pendiente de entrega por Sovos","acciones":"Para restablecer la operación, se procedió al reinicio de los componentes encargados de la comunicación interna, así como al reinicio de las instancias de aplicación responsables del servicio de visualización.","fecha_sol_acciones":"2026-11-05","fen":"5429525","mesa_semanal":null,"presentacion_gg":null,"total_afectados":1893},{"fecha":"2025-11-06","nombre":"Error exportación TOA – Fix Oracle","servicio":"Transversal","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-06 08:30","fin":"2025-11-06 09:12","duracion_hrs":0.7,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"No pueden mover técnicos o reengendrar vistas técnicas.","causa_raiz":"Update mensual de Oracle que quedo con fallos","estado_rca":"","mitigacion":"Se aplicó WA que consistia en descargar el export en formato CSV","acciones":"Fix ejecutado por Oracle","fecha_sol_acciones":"2026-11-06","fen":"5430981","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-11-07","nombre":"Error aprovisionamiento TIVO","servicio":"Fijo","marca":"","fijo_claro":0,"fijo_vtr":750,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-07 14:20","fin":"2025-11-07 15:25","duracion_hrs":1.08,"dir_tecnica":"VPTO","criticidad":"P3","detalle":"Imposibilidad de habilitar TV BOX (TIVO)","causa_raiz":"Conexión entre AWS y Claro OnPremise","estado_rca":"","mitigacion":"Sin intervención","acciones":"","fecha_sol_acciones":"2025-11-07","fen":"5434347","mesa_semanal":null,"presentacion_gg":null,"total_afectados":750},{"fecha":"2025-11-07","nombre":"Problema consulta RUT en BEC Claro Fijo","servicio":"Fijo","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-07 09:11","fin":"2025-11-07 11:20","duracion_hrs":2.15,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"BEC no muestra información al consultar por suscripción del cliente, esto no estás afectando a los servicios del cliente.","causa_raiz":"Trabajos programados SIN 341226","estado_rca":"","mitigacion":"Se decide dejar fija la IP de DNS del Bus de servicios hacia una IP de Onpremise","acciones":"Se debe establecer conectividad hacia de la RED de OCI, entendiendo que en este punto desde BEC se debe configurar IP NAT hacia OCI.","fecha_sol_acciones":"2025-11-01","fen":"5433785","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-11-07","nombre":"Intermitencia Front Venta Convergente","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-07 14:20","fin":"2025-11-07 15:25","duracion_hrs":null,"dir_tecnica":"Digital","criticidad":"P2","detalle":"","causa_raiz":"","estado_rca":"","mitigacion":"","acciones":"","fecha_sol_acciones":"N/A","fen":"5434342","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-11-07","nombre":"Corte fibra HUB LSA Coquimbo","servicio":"Fijo","marca":"","fijo_claro":448,"fijo_vtr":50,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-07 09:18","fin":"2025-11-07 17:45","duracion_hrs":8.45,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes red Claro HFC sin servicio fijo de Inet, Telef y TV en comuna de La Serena (8 Nodos)","causa_raiz":"Corte de Fibra óptica por intervención de terceros","estado_rca":"","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5433776","mesa_semanal":null,"presentacion_gg":null,"total_afectados":498},{"fecha":"2025-11-07","nombre":"Afectación HFC y FTTH Biobío–Antofagasta","servicio":"Fijo","marca":"","fijo_claro":15138,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-07 08:55","fin":"2025-11-08 00:00","duracion_hrs":15.08,"dir_tecnica":"VPTO","criticidad":"P2","detalle":"Clientes Claro Fijo desde Hub Chillan, Antofagasta y Concepción sin servicio de internet. La ruta default dejó de ser propagada a los routers HPE de los Hubs mencionados. Esto provocó que la conexión para internet internacional dejara de funcionar en esos sitios.","causa_raiz":"La actividad de la SIN 507279 contemplaba marcar la ruta default en la vrf hfc-inet de los routers FNR-HPE6 y SLT-HPE6 con el RT de de la vrf MOVIL-INET, de manera que se propague a todos los sitios de MPLS móvil donde exista dicha vrf. Debido a un filtro particular, usado para compartir los servicios de caché con los core móvil, en los routers HPE de CHN, CCP y ATF, se bloqueó la ruta default.","estado_rca":"","mitigacion":"Se modificó el filtro en los routers CCP-HPE3, CCP-HPE4, CHN-HPE3, CHN-HPE4, ATF-HPE3 y ATF-HPE4 para permitir la ruta default con las nuevas marcas.","acciones":"Solución definitiva","fecha_sol_acciones":"2025-11-08","fen":"5434072","mesa_semanal":null,"presentacion_gg":null,"total_afectados":15138},{"fecha":"2025-11-07","nombre":"Intermitencia conectividad VTR FTTH e IPTV","servicio":"Fijo","marca":"","fijo_claro":0,"fijo_vtr":2437,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-07 15:42","fin":"2025-11-08 00:00","duracion_hrs":8.3,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes sin servicio de Internet en red VTR FTTH","causa_raiz":"Corte de FO enlace transmisión DWDM 6500 Independencia - Lumen","estado_rca":"","mitigacion":"Contención","acciones":"","fecha_sol_acciones":"N/A","fen":"5434816","mesa_semanal":null,"presentacion_gg":null,"total_afectados":2437},{"fecha":"2025-11-07","nombre":"Intermitencia plataforma TOA","servicio":"Fijo","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-07 09:47","fin":"2025-11-07 14:00","duracion_hrs":4.22,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Se detecta intermitencia en el aplicativo TOA, sin embargo, el sistema permite operar y continuar el trabajo de manera funcional.","causa_raiz":"Se detecta intermitencia en el aplicativo, alto consumo en el centro de datos de Oracle","estado_rca":"","mitigacion":"Regularización de recursos del lado de Oracle","acciones":"NA","fecha_sol_acciones":"2026-11-07","fen":"5433964","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-11-08","nombre":"Envío de contratos Andes bloqueado por seguridad","servicio":"Fijo","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-08 13:00","fin":"2025-11-08 15:20","duracion_hrs":2.33,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"No se puede enviar contrato/ solicitud de servicio al momento de ingresar la venta","causa_raiz":"Motivos de seguridad / Se realizo bloqueo de IP","estado_rca":"","mitigacion":"Plan de contingencia / mitigación: Desbloqueo controlado de IPs y verificación de envíos exitosos posterior a la corrección.","acciones":"","fecha_sol_acciones":"2025-11-01","fen":"5435361","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-11-10","nombre":"Problemas en Evaluación Comercial FVC","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-10 16:26","fin":"2025-11-10 16:53","duracion_hrs":null,"dir_tecnica":"Digital","criticidad":"P3","detalle":"Problemas en la evaluación Comercial","causa_raiz":"A indicar por Digital","estado_rca":"","mitigacion":"Seguimiento por parte del área Digital para ajustar los componentes de validación del proceso de evaluación comercial y prevenir recurrencia.","acciones":"A indicar por Digital","fecha_sol_acciones":"2025-11-10","fen":"5438413","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-11-10","nombre":"Intermitencia Motor de Crédito","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-10 11:00","fin":"2025-11-10 11:50","duracion_hrs":null,"dir_tecnica":"VPTI","criticidad":"P2","detalle":"Intermitencia en los servicios de evaluación comercial (Claro Móvil)","causa_raiz":"Baja de performance en las APIs/Servicicios por carga masiva de datos.","estado_rca":"","mitigacion":"Medidas de mitigación: Se analizará y ajustará el proceso de carga masiva de datos en el Motor de Crédito para prevenir saturaciones que afecten la disponibilidad del servicio.","acciones":"1) Se actualizaron estadísticas de la base de datos y se ajustó el volumen de carga de datos en el Motor de Crédito (ejecutado el 10-10-2025). 2) Desarrollo pendiente entre Digital (Patricio Pulgar) e Infraestructura TI (Víctor Betancour) para crear una VPN site-to-site con AWS Argentina, seguimiento a cargo de Walter Mora.","fecha_sol_acciones":"2025-11-10","fen":"5437853","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-11-10","nombre":"NFTTH San Bernardo","servicio":"Fijo","marca":"","fijo_claro":0,"fijo_vtr":42,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-10 17:12","fin":"2025-11-10 23:17","duracion_hrs":6.08,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes sin servicio Fijo Inet, Telef y TV red Neutra en la comuna de San Bernardo","causa_raiz":"Corte de FO por vandalismo","estado_rca":"","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5438443","mesa_semanal":null,"presentacion_gg":null,"total_afectados":42},{"fecha":"2025-11-10","nombre":"Corte FFOO Penco","servicio":"Fijo","marca":"","fijo_claro":0,"fijo_vtr":1978,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-10 00:43","fin":"2025-11-10 18:00","duracion_hrs":17.28,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes sin servicio fijo HFC Inet, Telef y TV en la comuna de Penco (4 nodos)","causa_raiz":"Corte de FO por intervención de terceros (Poda de arbustos)","estado_rca":"","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5437465","mesa_semanal":null,"presentacion_gg":null,"total_afectados":1978},{"fecha":"2025-11-11","nombre":"Problemas en carga de archivos en Gestor Documental ONE","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-11 10:18","fin":"2025-11-11 11:01","duracion_hrs":0.72,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Problema en gestor documental, que impidió la carga y consulta de documentos","causa_raiz":"Aplicativo pierde Acceso a BD por cambio de contraseña administrativa de la cuenta del SO, generando interrupción del servicio","estado_rca":"","mitigacion":"Restauración de la contraseña para restablecer el servicio","acciones":"Manejo de cuentas separadas para administrar y de aplicaciones.","fecha_sol_acciones":"2025-11-11","fen":"5439678","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-11-11","nombre":"NFTTH Vitacura","servicio":"Fijo","marca":"","fijo_claro":0,"fijo_vtr":125,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-11 08:40","fin":"2025-11-12 00:03","duracion_hrs":15.38,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes sin servicio Fijo Inet, Telef y TV red Neutra en la comuna de Vitacura","causa_raiz":"Corte de FO por vandalismo","estado_rca":"","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5439505","mesa_semanal":null,"presentacion_gg":null,"total_afectados":125},{"fecha":"2025-11-11","nombre":"Error acceso Mega GO en TV BOX","servicio":"Fijo","marca":"","fijo_claro":53,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-11 18:40","fin":"2025-11-12 06:40","duracion_hrs":12.0,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"Problema para la visualización de contenido de Mega GO desde Android TV","causa_raiz":"Despliegue de nueva versión de app Mega Go en Android TV.","estado_rca":"","mitigacion":"Fix desplegado para la App realizado por proveedor “Mega Go”. Y revisión de pruebas por parte de equipo de Digital.","acciones":"1.-Pruebas Exhaustivas de Dispositivos: Se reforzará la validación de cambios en todas las plataformas y dispositivos 2.-Notificación Proactiva: Se mejorará el proceso de comunicación, notificando a tiempo a VTR sobre los despliegues planificados","fecha_sol_acciones":"2025-11-01","fen":"5440671","mesa_semanal":null,"presentacion_gg":null,"total_afectados":53},{"fecha":"2025-11-12","nombre":"Lentitud en One","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":560,"movil_vtr":0,"inicio":"2025-11-12 21:35","fin":"2025-11-13 00:40","duracion_hrs":3.08,"dir_tecnica":"VPTI","criticidad":"P2","detalle":"Lentitud en CRM ONE.","causa_raiz":"Nodos de VMCLuster de Database ABP saturados","estado_rca":"","mitigacion":"Reinicio de nodos. Aumento de recursos de CPU y redistribución de memoria.","acciones":"Aumentar CPU y memoria, previa confirmación respuesta MOS SR 4-0001254756. Solución en en monitoreo.","fecha_sol_acciones":"2025-11-13","fen":"5442580","mesa_semanal":null,"presentacion_gg":null,"total_afectados":560},{"fecha":"2025-11-12","nombre":"Error visualización boleta Claro y VTR","servicio":"Transversal","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-12 11:29","fin":"2025-11-12 12:31","duracion_hrs":1.03,"dir_tecnica":"VPTI","criticidad":"P2","detalle":"Problema visualización de boletas en Acepta, para marca CLARO y VTR","causa_raiz":"Servicios visualización de boleta de SOVOS con problemas, generando indisponibilidad en el acceso a la info de Boletas","estado_rca":"","mitigacion":"El incidente fue causado por un cambio desplegado en producción en horario hábil, catalogado de bajo impacto, que generó un aumento de tráfico transaccional, saturando los hilos del servicio y provocando errores HTML 503","acciones":"Protocolo de Crisis: Ante la inestabilidad y posterior indisponibilidad temporal del servicio, se aplicó de inmediato el protocolo de crisis, determinando el origen del problema y la necesidad de roollback","fecha_sol_acciones":"2026-11-12","fen":"5441419","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-11-13","nombre":"Lentitud One sucursales","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-13 12:50","fin":"2025-11-13 14:24","duracion_hrs":1.57,"dir_tecnica":"Digital","criticidad":"P4","detalle":"Lentitud en CRM ONE","causa_raiz":"Falla en componente de BD en AWS-FVC","estado_rca":"","mitigacion":"Regularizado por Digital.","acciones":"Pendiente de RCA","fecha_sol_acciones":"Noviembre","fen":"5443373","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-11-13","nombre":"Acceso One indisponible","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":1612,"movil_vtr":0,"inicio":"2025-11-13 18:25","fin":"2025-11-13 20:30","duracion_hrs":2.08,"dir_tecnica":"VPTI","criticidad":"P2","detalle":"Problemas de autenticación en CRM ONE al intentar iniciar sesión.","causa_raiz":"Falla de conectividad desde CRM hacia capa de integración (BUS) en OCI. El origen está relacionado con retirada de regla de conectividad ANY. (Reglas de seguridad)","estado_rca":"","mitigacion":"Se agrega segmento de amdocs en la security list de Cloud OCI","acciones":"Se agrega segmento de amdocs en la security list de Cloud OCI.","fecha_sol_acciones":"2025-11-13","fen":"5443931","mesa_semanal":null,"presentacion_gg":null,"total_afectados":1612},{"fecha":"2025-11-13","nombre":"Error cambio de plan Andes","servicio":"Transversal","marca":"","fijo_claro":0,"fijo_vtr":200,"movil_claro":0,"movil_vtr":6,"inicio":"2025-11-13 11:58","fin":"2025-11-14 01:00","duracion_hrs":13.03,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Problemas para la generación de cambio de plan en ANDES.","causa_raiz":"Inconsistencia interna de SIEBEL (Código) que impacto al flujo de cambio de plan, generado por pase de la madrugada con impacto en objectos (inconsistencia de objectos en Siebel).","estado_rca":"","mitigacion":"Rollback del archivo de config (SRF)","acciones":"Se debe considerar un set de prueba mas exhaustivo con la finalidad de disminuir los riesgo.","fecha_sol_acciones":"N/A","fen":"5443339","mesa_semanal":null,"presentacion_gg":null,"total_afectados":206},{"fecha":"2025-11-14","nombre":"Encolamiento órdenes Amdocs","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-14 13:01","fin":"2025-11-14 14:20","duracion_hrs":1.32,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Intermitencia en FVC y Encolamiento de órdenes","causa_raiz":"Reinicio de los servidores de DBA , debido a un aumento de memoria","estado_rca":"","mitigacion":"Reinicio escalonado de los servidores de DB","acciones":"Para mitigar estas fallas, Amdocs debe modificar sus procesos para que hagan uso de la VIP del cluster y no usar la ip de un nodo en particular","fecha_sol_acciones":"2026-11-17","fen":"5444959","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-11-14","nombre":"Acceso App Claro y SV caído","servicio":"Transversal","marca":"","fijo_claro":4148,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-14 14:25","fin":"2025-11-14 15:55","duracion_hrs":1.5,"dir_tecnica":"VPTI","criticidad":"P2","detalle":"Problemas para acceder a mi CLARO APP y SV –Error acceso Login","causa_raiz":"Falla del los servicios de SSO/AMX por problemas en la infraestructura de México y Colombia.","estado_rca":"","mitigacion":"Como los 2 sites estaban afectados fue necesario aguardar por AMX, que el site de Colombia quedase operativo","acciones":"Optimizar la Georedundancia","fecha_sol_acciones":"2026-11-15","fen":"5445084","mesa_semanal":null,"presentacion_gg":null,"total_afectados":4148},{"fecha":"2025-11-14","nombre":"Guía TV no disponible","servicio":"Fijo","marca":"","fijo_claro":448,"fijo_vtr":50,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-14 09:00","fin":"2025-11-15 23:30","duracion_hrs":38.5,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes HFC Claro sin visualización de Guia. (nombre del programa), HFC no tiene replay.","causa_raiz":"Servidor de guia EPG con perdida de internet público para la plataforma HFC Claro.","estado_rca":"","mitigacion":"Se realiza carga manual de guia con proveedor Tivo","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5443943","mesa_semanal":null,"presentacion_gg":null,"total_afectados":498},{"fecha":"2025-11-14","nombre":"Lentitud IPTV nacional","servicio":"Fijo","marca":"","fijo_claro":335,"fijo_vtr":456,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-14 13:55","fin":"2025-11-14 18:30","duracion_hrs":4.58,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Lentitud en aprovisionamiento para clientes en etapas de reparaciones e instalaciones. Error problema de conectividad C630|C697. Sin afectacion de servicios. (solo aprovisionamiento). 83 interacciones.","causa_raiz":"Poblemas de latencia del proveedor tivo.","estado_rca":"","mitigacion":"NA","acciones":"NA","fecha_sol_acciones":"2025-11-14","fen":"5445036","mesa_semanal":null,"presentacion_gg":null,"total_afectados":791},{"fecha":"2025-11-15","nombre":"Pago Express pie móvil","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":16,"movil_vtr":0,"inicio":"2025-11-15 11:40","fin":"2025-11-15 14:05","duracion_hrs":2.42,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"Problemas para realizar pagos en Pago express (DAC) Para el flujo de ventas móviles con pago de pie.","causa_raiz":"Proveedor Devetel declara: Bloqueo de BD producido por superar el limite permitido de conexiones","estado_rca":"","mitigacion":"Aumento de conexiones y realizar proceso automático de mantención.","acciones":"N/A","fecha_sol_acciones":"2025-11-01","fen":"5446355","mesa_semanal":null,"presentacion_gg":null,"total_afectados":16},{"fecha":"2025-11-17","nombre":"Notas de Crédito no reflejadas en Pago Express","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":40,"movil_vtr":0,"inicio":"2025-11-17 12:12","fin":"2025-11-18 01:20","duracion_hrs":13.13,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"Problemas al realizar notas de creditos desde CRM ONE","causa_raiz":"Problemas en campo de Folios","estado_rca":"","mitigacion":"Corrección en campo de Folios a nivel de código","acciones":"N/A","fecha_sol_acciones":"N/A","fen":"5448559","mesa_semanal":null,"presentacion_gg":null,"total_afectados":40},{"fecha":"2025-11-18","nombre":"Intermitencia Cloudflare Web","servicio":"Transversal","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-18 09:00","fin":"2025-11-18 12:05","duracion_hrs":3.08,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Validación de identidad que utilizamos para nuestros CRM, comprometiendo los servicios en la nube de nuestros proveedores Autentikar y el sitio web del Registro Civil.","causa_raiz":"Falla global en la infraestructura de Cloudfare","estado_rca":"","mitigacion":"WorkAround: 1.-El equipo de Digital activó la contingencia para consulta de Equifax. 2.-Soporte Siebel desactivó los validadores de biométrica y de RUT a nivel central en Siebel (Andes) y a nivel de script para desactivar los puestos de trabajo.","acciones":"Falla Global","fecha_sol_acciones":"N/A","fen":"5449474","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-11-20","nombre":"Lentitud en QDN","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-20 19:23","fin":"2025-11-20 19:49","duracion_hrs":0.43,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"No es posible verificar el aprovisionamiento de los clientes en aplicativo de consulta QDN","causa_raiz":"Obsolescencia del diseño actual de los servicios QDN.","estado_rca":"","mitigacion":"Para este caso particular, solo se genera un reinicio del servicio afectado (QDN Connector).","acciones":"Actualmente estamos trabajando en una Arquitectura y Desarrollo de un nuevo QDN, el proyecto está en proceso de diseño y desarrollo por parte del equipo de integración de N3, en modalidad DevOps.","fecha_sol_acciones":"2026-02-01","fen":"5453860","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-11-21","nombre":"Error interno CRM ONE","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-21 21:34","fin":"2025-11-21 21:47","duracion_hrs":0.22,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Problemas para acceder a ONE-FVC","causa_raiz":"En revisión con AMDOCS.","estado_rca":"","mitigacion":"Sin intervencion","acciones":"N/A","fecha_sol_acciones":"2025-11-01","fen":"5455436","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-11-21","nombre":"Lentitud en QDN","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-21 13:46","fin":"2025-11-21 14:13","duracion_hrs":0.45,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"No es posible verificar el aprovisionamiento de los clientes en aplicativo de consulta QDN","causa_raiz":"Obsolescencia del diseño actual de los servicios QDN.","estado_rca":"","mitigacion":"Para este caso particular, solo se genera un reinicio del servicio afectado (QDN Connector).","acciones":"Actualmente estamos trabajando en una Arquitectura y Desarrollo de un nuevo QDN, el proyecto está en proceso de diseño y desarrollo por parte del equipo de integración de N3, en modalidad DevOps.","fecha_sol_acciones":"2026-02-01","fen":"5454863","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-11-21","nombre":"Lentitud en QDN","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-21 19:28","fin":"2025-11-21 20:26","duracion_hrs":0.97,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"No es posible verificar el aprovisionamiento de los clientes en aplicativo de consulta QDN","causa_raiz":"Obsolescencia del diseño actual de los servicios QDN.","estado_rca":"","mitigacion":"Para este caso particular, solo se genera un reinicio del servicio afectado (QDN Connector).","acciones":"Actualmente estamos trabajando en una Arquitectura y Desarrollo de un nuevo QDN, el proyecto está en proceso de diseño y desarrollo por parte del equipo de integración de N3, en modalidad DevOps.","fecha_sol_acciones":"2026-02-01","fen":"5455355","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-11-21","nombre":"Corte FFOO Alto Hospicio","servicio":"Fijo","marca":"","fijo_claro":0,"fijo_vtr":3581,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-21 02:50","fin":"2025-11-21 23:15","duracion_hrs":20.42,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"","causa_raiz":"","estado_rca":"","mitigacion":"","acciones":"","fecha_sol_acciones":"N/A","fen":"5454232","mesa_semanal":null,"presentacion_gg":null,"total_afectados":3581},{"fecha":"2025-11-23","nombre":"Gestor documental Filenet","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-23 09:40","fin":"2025-11-24 16:00","duracion_hrs":30.33,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Asesores de Contact Center sin acceso al gestor documental de One, desde el botón.","causa_raiz":"Falla post-implementación del trabajo programado SIN 341401 (Proyecto Alta Disponibilidad Filenet).","estado_rca":"","mitigacion":"Se corrigen las reglas a nivel de networking.","acciones":"Revisar los impactos previos a un paso a producción considerando a todos los equipos de la organización","fecha_sol_acciones":"2025-11-01","fen":"5457430","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-11-23","nombre":"Corte FFOO Antofagasta","servicio":"Fijo","marca":"","fijo_claro":32,"fijo_vtr":1556,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-23 12:15","fin":"2025-11-23 21:15","duracion_hrs":9.0,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"","causa_raiz":"","estado_rca":"","mitigacion":"","acciones":"","fecha_sol_acciones":"N/A","fen":"5457485","mesa_semanal":null,"presentacion_gg":null,"total_afectados":1588},{"fecha":"2025-11-24","nombre":"Error visualización notas portabilidad","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":29,"movil_vtr":0,"inicio":"2025-11-24 15:54","fin":"2025-11-24 22:30","duracion_hrs":6.6,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"No se podían generar las notas de portabilidad (Canales de Venta DAC, CAC, Terreno). La orden de venta queda con rechazo de la portabilidad en ONE y no avanza la portabilidad.","causa_raiz":"Falla post-implementación del trabajo programado SIN 341401 (Proyecto Alta Disponibilidad Filenet). Script no copió correctamente los documentos en los repositorios de Filenet.","estado_rca":"","mitigacion":"Re-ejecución del script de copia de archivos.","acciones":"Revisar los impactos previos a un paso a producción considerando a todos los equipos de la organización","fecha_sol_acciones":"2025-11-01","fen":"5459195","mesa_semanal":null,"presentacion_gg":null,"total_afectados":29},{"fecha":"2025-11-24","nombre":"Problemas DBOX Legacy CHFC Claro","servicio":"Fijo","marca":"","fijo_claro":624,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-24 05:40","fin":"2025-11-24 13:00","duracion_hrs":7.33,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"","causa_raiz":"","estado_rca":"","mitigacion":"","acciones":"","fecha_sol_acciones":"","fen":"5461888","mesa_semanal":null,"presentacion_gg":null,"total_afectados":624},{"fecha":"2025-11-26","nombre":"Error Validación Portabilidad FVC","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":15,"movil_vtr":0,"inicio":"2025-11-26 13:55","fin":"2025-11-26 14:20","duracion_hrs":0.42,"dir_tecnica":"Digital","criticidad":"P3","detalle":"No es posible realizar validaciones de portabilidad desde FVC.","causa_raiz":"Error de servicios en FVC AWS, debido Intermitencia en la conexión del OAP derivada de la falla masiva en Entel.","estado_rca":"","mitigacion":"Se hacen cambios (fin de semana del 30/nov) en FVC para no depender de indisponibilidades de operadores donantes.","acciones":"Se hacen cambios (fin de semana del 30/nov) en FVC para no depender de indisponibilidades de operadores donantes.","fecha_sol_acciones":"2025-11-30","fen":"5462048","mesa_semanal":null,"presentacion_gg":null,"total_afectados":15},{"fecha":"2025-11-26","nombre":"Niveles TOA","servicio":"Fijo","marca":"Claro y VTR","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-26 10:00","fin":"","duracion_hrs":-1103698.0,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"","causa_raiz":"","estado_rca":"","mitigacion":"","acciones":"","fecha_sol_acciones":"","fen":"5484635","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-11-27","nombre":"Afectación nodos Coquimbo","servicio":"Fijo","marca":"","fijo_claro":545,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-11-27 10:44","fin":"2025-11-28 08:20","duracion_hrs":21.59,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes HFC de Coquimbo sin servicio por corte de energía domiciliaria","causa_raiz":"Corte de energía domiciliario","estado_rca":"","mitigacion":"NA","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5463191","mesa_semanal":null,"presentacion_gg":null,"total_afectados":545},{"fecha":"2025-11-28","nombre":"Intermitencia Siebel","servicio":"Transversal","marca":"","fijo_claro":3351,"fijo_vtr":14567,"movil_claro":0,"movil_vtr":1079,"inicio":"2025-11-28 11:02","fin":"2025-11-28 23:00","duracion_hrs":11.97,"dir_tecnica":"VPTI","criticidad":"P2","detalle":"Lentitud al realizar ventas en CRM Andes y encolamiento masivo de Órdenes Red Neutra.","causa_raiz":"Inconsistencia archivos de configuración del aplicativo AIA, en 2 de sus nodos WebLogic (SR 3-42697662991), generado por componente de HW ZFS (Componente de storage de PCA/Oracle).","estado_rca":"","mitigacion":"Se restablecieron (restauro) de los directorios con los archivos de configuración desde el Backup y reinicio de componentes de AIA, OSM y Siebel.","acciones":"Se debe realizar parchado de Infraestructura PCA.","fecha_sol_acciones":"2025-11-28","fen":"5464804","mesa_semanal":null,"presentacion_gg":null,"total_afectados":18997},{"fecha":"2025-12-01","nombre":"Error de Autentia","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-12-01 10:15","fin":"2025-12-01 10:59","duracion_hrs":0.73,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Problemas de acceso a ONE y FVC-FPV","causa_raiz":"Uso total de espacio en BD de SOVOS, sin gatillar alerta preventiva, llegando a su limite maximo","estado_rca":"","mitigacion":"Se amplió el espacio de almacenamiento de la base de datos, asegurando la capacidad necesaria para su operación.","acciones":"Se implementarán medidas para mejorar la estabilidad del servicio, incluyendo alertas de monitoreo del espacio en la base de datos, ajustes en los límites de autoescalado y la actualización de la página de estado para ofrecer información precisa y en tiempo real.","fecha_sol_acciones":"Diciembre","fen":"5468041","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-12-01","nombre":"BAFI en estado ZB1","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":494,"movil_vtr":0,"inicio":"2025-12-01 14:28","fin":"2025-12-02 23:59","duracion_hrs":33.52,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"","causa_raiz":"","estado_rca":"","mitigacion":"","acciones":"","fecha_sol_acciones":"No se gestionó por IM","fen":"5470039","mesa_semanal":null,"presentacion_gg":null,"total_afectados":494},{"fecha":"2025-12-01","nombre":"TV Canales Pixelados HFC","servicio":"Fijo","marca":"","fijo_claro":0,"fijo_vtr":1404,"movil_claro":0,"movil_vtr":0,"inicio":"2025-12-01 16:30","fin":"2025-12-01 20:45","duracion_hrs":4.25,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes HFC (Red Ex-VTR) Sin servicio solo de CATV (Televisión Analógica 8 Canales).","causa_raiz":"Falla Tarjeta RGB señal analogica","estado_rca":"","mitigacion":"NA","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5468405","mesa_semanal":null,"presentacion_gg":null,"total_afectados":1404},{"fecha":"2025-12-04","nombre":"Red Claro Móvil","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":381327,"movil_vtr":0,"inicio":"2025-12-04 08:00","fin":"2025-12-04 12:00","duracion_hrs":4.0,"dir_tecnica":"VPTO","criticidad":"P2","detalle":"Los clientes con servicio degradado cambiaron a tecnología 3G, 2G y Roaming (13 Comunas)","causa_raiz":"Extension de la ejecucion del script de configuración","estado_rca":"","mitigacion":"NA","acciones":"NA","fecha_sol_acciones":"","fen":"5473236","mesa_semanal":null,"presentacion_gg":null,"total_afectados":381327},{"fecha":"2025-12-06","nombre":"Dominio SomosClave vencido","servicio":"Transversal","marca":"","fijo_claro":10,"fijo_vtr":7,"movil_claro":0,"movil_vtr":0,"inicio":"2025-12-07 08:09","fin":"2025-12-07 12:30","duracion_hrs":4.35,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"No se puede ingresar al portal somosclave.cl","causa_raiz":"Dominio somosclave en poder de un tercero","estado_rca":"","mitigacion":"Dominio somosclave no se renovó debido a gestiones faltantes del área legal de América movil.","acciones":"N/A","fecha_sol_acciones":"2025-12-01","fen":"5478297","mesa_semanal":null,"presentacion_gg":null,"total_afectados":17},{"fecha":"2025-12-09","nombre":"NFTTH Lo Barnechea","servicio":"Fijo","marca":"","fijo_claro":0,"fijo_vtr":65,"movil_claro":0,"movil_vtr":0,"inicio":"2025-12-09 22:02","fin":"2025-12-10 16:36","duracion_hrs":18.57,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes Red OnNet Comuna Las Condes Sin Servicio INET - TV - TELEF","causa_raiz":"Corte FO por Vandalismo","estado_rca":"","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5482189","mesa_semanal":null,"presentacion_gg":null,"total_afectados":65},{"fecha":"2025-12-10","nombre":"Distorsión en Llamadas Inbound (Robotización)","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-12-10 10:28","fin":"2025-12-10 11:15","duracion_hrs":0.78,"dir_tecnica":"Digital","criticidad":"P3","detalle":"Llamadas robotizadas IVR","causa_raiz":"El incidente se originó por una falla masiva en la infraestructura del proveedor Amazon Web Services (AWS), específicamente en la región Norte de Virginia (US-EAST-1).","estado_rca":"Entregado","mitigacion":"WorkAround Se intenta forzar conmutación manual entre ambos túneles, sin efecto. Solución Definitiva Se presume que falla fue originada por transporte internacional, ya que al investigar con otra empresas que usan AWS indican que tambien sufren de intermitencias.","acciones":"Implementar sincronización del túnel AWS y la VPN, a ejecutar post Freezing.","fecha_sol_acciones":"Fecha inicial: 26-01-2026/Fecha nuevo compromiso: 03/02/2026 / Fecha nuevo compromiso: 23-02-2026","fen":"5482928","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-12-10","nombre":"FPV (Error de Acceso)","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-12-10 10:49","fin":"2025-12-10 11:15","duracion_hrs":0.43,"dir_tecnica":"Digital","criticidad":"P4","detalle":"Imposibilidad de gestionar consultas en FPV.","causa_raiz":"El incidente se originó por una falla masiva en la infraestructura del proveedor Amazon Web Services (AWS), específicamente en la región Norte de Virginia (US-EAST-1).","estado_rca":"Entregado","mitigacion":"WorkAround Se intenta forzar conmutación manual entre ambos túneles, sin efecto. Solución Definitiva Se presume que falla fue originada por transporte internacional, ya que al investigar con otra empresas que usan AWS indican que tambien sufren de intermitencias.","acciones":"Implementar configuraciones para la sincronización del túnel AWS y la VPN, a ejecutar post Freezing.","fecha_sol_acciones":"Fecha inicial: 26-01-2026/Fecha nuevo compromiso: 03/02/2026 / Fecha nuevo compromiso: 23-02-2026","fen":"5482928","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-12-11","nombre":"FPV Error bloqueo de prefijo 809","servicio":"Móvil","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-12-11 17:51","fin":"2025-12-11 18:41","duracion_hrs":0.83,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"FPV da error al solicitar el bloqueo de prefijo 809","causa_raiz":"En investigacion","estado_rca":"","mitigacion":"Sin Intervención Tecnica","acciones":"En revisión la entrega Operacional, ya que los servicios expuestos para el producto de acuerdo documentacion entregada corresponde para el producto Whatsapp.","fecha_sol_acciones":"No corresponde a INC","fen":"5485493","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-12-11","nombre":"Ventas Plan L sin PYD","servicio":"Móvil","marca":"Claro","fijo_claro":0,"fijo_vtr":0,"movil_claro":3547,"movil_vtr":0,"inicio":"2025-10-25 00:00","fin":"2025-11-27 00:00","duracion_hrs":792.0,"dir_tecnica":"GTM","criticidad":"P4","detalle":"NO GESTIONADA POR IM","causa_raiz":"NO GESTIONADA POR IM","estado_rca":"","mitigacion":"NO GESTIONADA POR IM","acciones":"Control de carga Simplificar Matriz Oferta Control UAT oferta cargada","fecha_sol_acciones":"01 Diciembre  -> Implementado · 14 Enero · TBD","fen":"FEN EN CURSO","mesa_semanal":null,"presentacion_gg":null,"total_afectados":3547},{"fecha":"2025-12-11","nombre":"FPV Error al validar crédito","servicio":"Móvil","marca":"Claro","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-12-11 20:20","fin":"2025-12-11 21:02","duracion_hrs":0.7,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"El equipo de TI no evidenció problemas en el backend del motor y descartó conflictos con otros aplicativos. La funcionalidad se recuperó sin intervención técnica.","causa_raiz":"En investigacion","estado_rca":"","mitigacion":"Sin Intervención Tecnica","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5485637","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-12-12","nombre":"TV análoga sin señal","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":1404,"movil_claro":0,"movil_vtr":0,"inicio":"2025-12-11 23:40","fin":"2025-12-12 09:51","duracion_hrs":10.18,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes HFC (Red Ex-VTR) Sin servicio solo de CATV (Televisión Analógica 8 Canales).","causa_raiz":"Falla Tarjeta RGB señal analogica","estado_rca":"","mitigacion":"NA","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5486352","mesa_semanal":null,"presentacion_gg":null,"total_afectados":1404},{"fecha":"2025-12-12","nombre":"Claro FTTH Rancagua","servicio":"Fijo","marca":"","fijo_claro":372,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-12-12 09:33","fin":"2025-12-13 11:38","duracion_hrs":26.09,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes FTTH Claro Comuna de Rancagua Sin Servicio INET - TV - TELEF (372 Clientes)","causa_raiz":"Corte FO por Vandalismo","estado_rca":"","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5486050","mesa_semanal":null,"presentacion_gg":null,"total_afectados":372},{"fecha":"2025-12-12","nombre":"ONE - error notas de crédito","servicio":"Móvil","marca":"Claro","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-12-12 10:54","fin":"2025-12-12 12:46","duracion_hrs":1.87,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Problemas para realizar notas de crédito e impugnaciones en CRM ONE.","causa_raiz":"Problemas en certificados por el lado de Sovos para la integración entre SAP-Acepta.","estado_rca":"","mitigacion":"Renovación de certificados.","acciones":"Validación trabajos progrmaados","fecha_sol_acciones":"2025-12-01","fen":"5486553","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2025-12-12","nombre":"Andes -visualización boleta","servicio":"Transversal","marca":"Claro y VTR","fijo_claro":247,"fijo_vtr":976,"movil_claro":0,"movil_vtr":0,"inicio":"2025-12-12 11:16","fin":"2025-12-12 12:20","duracion_hrs":1.07,"dir_tecnica":"VPTI","criticidad":"P2","detalle":"No se puede visualizar boletas en Andes, Sucursal Virtual y MI Claro APP.","causa_raiz":"El inconveniente se debió a la saturación del sistema de gestión de memoria, lo que afectó el rendimiento y generó demoras en la visualización de documentos. El error 504 fue una consecuencia de esta situación y no una falla del sistema principal.","estado_rca":"","mitigacion":"Se reinició el sistema de gestión de memoria para liberar recursos y, de forma preventiva, otro componente asociado. Con estas acciones, el servicio se restableció de manera inmediata.","acciones":"Se propone aumentar la capacidad de memoria del servidor, optimizar su configuración y evaluar mecanismos automáticos de limpieza, junto con la implementación de monitoreo y alertas para prevenir futuras saturaciones.","fecha_sol_acciones":"2026-12-22","fen":"5486671","mesa_semanal":null,"presentacion_gg":null,"total_afectados":1223},{"fecha":"2025-12-12","nombre":"Corte de Energía Peñaflor","servicio":"Fijo","marca":"Claro","fijo_claro":26,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-12-12 12:44","fin":"2025-12-13 20:44","duracion_hrs":8.0,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes HFC VTR Comuna de Peñaflor Sin Servicio INET - TV - TELEF (21 Clientes)","causa_raiz":"Corte Energia Domicilio","estado_rca":"","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5488024","mesa_semanal":null,"presentacion_gg":null,"total_afectados":26},{"fecha":"2025-12-14","nombre":"VTR fijo HFC Las condes","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":5701,"movil_claro":0,"movil_vtr":0,"inicio":"2025-12-14 15:13","fin":"2025-12-14 17:12","duracion_hrs":1.98,"dir_tecnica":"VPTO","criticidad":"P3","detalle":"Clientes Marca VTR Red HFC Comunas Las Condes , Vitacura y Lo Barnechea sin servicio 09 canales ( 749, 748, 747, 745, 743, 840, 830, 842 844 )","causa_raiz":"Falla en Modulador Apex Conmutacion Manual","estado_rca":"","mitigacion":"NA","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5489553","mesa_semanal":null,"presentacion_gg":null,"total_afectados":5701},{"fecha":"2025-12-15","nombre":"FTTH Buin Claro","servicio":"Fijo","marca":"Claro","fijo_claro":49,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-12-15 08:16","fin":"2025-12-15 18:40","duracion_hrs":10.4,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes FTTH Claro Comuna de Buin Sin Servicio INET - TV - TELEF (445 Clientes)","causa_raiz":"Corte FO Vandalismo","estado_rca":"","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5490358","mesa_semanal":null,"presentacion_gg":null,"total_afectados":49},{"fecha":"2025-12-16","nombre":"IVR Fijo (Claro / VTR)","servicio":"Fijo","marca":"Claro y VTR","fijo_claro":196,"fijo_vtr":984,"movil_claro":0,"movil_vtr":0,"inicio":"2025-12-16 10:35","fin":"2025-12-16 12:00","duracion_hrs":1.42,"dir_tecnica":"Digital","criticidad":"P2","detalle":"Clientes VTR y CLARO fijo no pueden establecer comunicación con ejecutivos de CallCenter a través de IVR","causa_raiz":"Se detecta caída de máquina virtual que administra la BD del Engage de VTR","estado_rca":"","mitigacion":"Se realiza reinicio de Aplicativo","acciones":"Revisión general del dimensionamiento de la infraestructura y la configuración de alarmas sobre Genesys Engage.","fecha_sol_acciones":"TBD","fen":"5492657","mesa_semanal":null,"presentacion_gg":null,"total_afectados":1180},{"fecha":"2025-12-17","nombre":"ONNET La Cisterna","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":137,"movil_claro":0,"movil_vtr":0,"inicio":"2025-12-16 19:20","fin":"2025-12-17 13:22","duracion_hrs":18.03,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes Red OnNet Comunas Lo Espejo, El Bosque y La Cisterna Sin Servicio INET - TV - TELEF","causa_raiz":"Corte FO por Vandalismo","estado_rca":"","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5493612","mesa_semanal":null,"presentacion_gg":null,"total_afectados":137},{"fecha":"2025-12-17","nombre":"Inconvenientes Internet / TLF / TV","servicio":"Fijo","marca":"Claro y VTR","fijo_claro":13,"fijo_vtr":54,"movil_claro":0,"movil_vtr":0,"inicio":"2025-12-17 12:05","fin":"2025-12-17 23:47","duracion_hrs":11.7,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Corte FO enlace primario (bajó la carga de velocidad)","causa_raiz":"Corte FO","estado_rca":"","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5495060","mesa_semanal":null,"presentacion_gg":null,"total_afectados":67},{"fecha":"2025-12-23","nombre":"IVR Claro","servicio":"Transversal","marca":"Claro","fijo_claro":162,"fijo_vtr":0,"movil_claro":2096,"movil_vtr":0,"inicio":"2025-12-23 12:32","fin":"2025-12-23 13:20","duracion_hrs":0.8,"dir_tecnica":"Digital","criticidad":"P2","detalle":"Call Center Móvil y Call Center Fijo presentan locución que impide el ingreso de llamadas al número 103 (IVR Claro).","causa_raiz":"Problemas en servicio global de Genesys Cloud","estado_rca":"","mitigacion":"Se restablece servicio a nivel de plataforma.","acciones":"Implementar alta disponibilidad geográfica en solución Cloud (Virginia y São Paulo). Actualmente, se está realizando un levantamiento de interconexiones.","fecha_sol_acciones":"2026-03-31","fen":"5502964","mesa_semanal":null,"presentacion_gg":null,"total_afectados":2258},{"fecha":"2025-12-26","nombre":"Encolamiento de ordenes","servicio":"Fijo","marca":"","fijo_claro":1821,"fijo_vtr":3580,"movil_claro":0,"movil_vtr":0,"inicio":"2025-12-26 09:45","fin":"2025-12-26 16:09","duracion_hrs":6.4,"dir_tecnica":"VPTO","criticidad":"P3","detalle":"Problemas reanudaciones (VTR y Claro fijo) y retraso en el aprovisionamiento de órdenes (Red Neutra)","causa_raiz":"Degradación de performance de la plataforma ACS, generando una baja importante en los tiempos de respuesta y aumento de backlog","estado_rca":"","mitigacion":"Sin intervención,se normaliza backlog","acciones":"Aumento de Hilos ACS y Priorización de Ordenes -> Cerrada Despliegue de Solución Nueva Arquitectura ACS DX 5.6","fecha_sol_acciones":"27/01/2026 -> Implementado · 15/02/2016","fen":"5506831","mesa_semanal":null,"presentacion_gg":null,"total_afectados":5401},{"fecha":"2025-12-27","nombre":"Melipilla - Claro - Cftt -Clientes no contenidos durante un masivo en curso","servicio":"Fijo","marca":"","fijo_claro":43,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2025-12-27 17:34","fin":"2025-12-27 17:59","duracion_hrs":0.42,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes FTTH Claro sin servicio Internet, telefonia y TV en la comuna de Melipilla. (Clientes que no estaban en base de contención, presentaban degradación en su servicio)","causa_raiz":"Corte FO condición 1+0, producto de la reparación, pasa a condición 0+0","estado_rca":"","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5508995","mesa_semanal":null,"presentacion_gg":null,"total_afectados":43},{"fecha":"2025-12-31","nombre":"Indisponibilidad App Mi Claro","servicio":"Transversal","marca":"","fijo_claro":1250,"fijo_vtr":0,"movil_claro":5022,"movil_vtr":0,"inicio":"2025-12-31 08:30","fin":"2025-12-31 10:40","duracion_hrs":2.17,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Clientes no pueden Acceder a MI claro APP, para realizar autoatención.","causa_raiz":"Expiración de Token debido al apagado del servidor claro520","estado_rca":"","mitigacion":"Encendido del servidor claro520 para levantar el LDAP y volver a generar token hacia las APIS de Mobile First","acciones":"Subida de servidor Claro520","fecha_sol_acciones":"2026-12-31","fen":"5515137","mesa_semanal":null,"presentacion_gg":null,"total_afectados":6272},{"fecha":"2026-01-01","nombre":"Caída sitio web ConsultaCCID","servicio":"Móvil","marca":"Claro","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-01 13:06","fin":"2026-01-02 18:00","duracion_hrs":28.9,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"CC reporta problemas de acceso a sitio: https://192.168.221.79/ConsultaICCID/consulta_pin.jsp (Sin impacto a Clientes), afectación 4 usuarios al día","causa_raiz":"Apagado de servidores programado","estado_rca":"","mitigacion":"Bypass de enrutamiento forzando la conexión por el puerto 80 tras subida de servidores","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5517712","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2026-01-01","nombre":"Problema con Storage","servicio":"Transversal","marca":"Claro","fijo_claro":1040,"fijo_vtr":0,"movil_claro":21750,"movil_vtr":0,"inicio":"2026-01-01 16:30","fin":"2026-01-02 14:00","duracion_hrs":21.5,"dir_tecnica":"VPTI","criticidad":"P2","detalle":"Indisponibilidad de acceder a servicios y aplicativos críticos de (Canales Call center, Pagos y (Portabilidad)","causa_raiz":"Falla de hardware en controladora y fuente de poder de Storage","estado_rca":"","mitigacion":"Reemplazo físico de componentes, configuración manual del nodo en el clúster y reinicio escalonado de aplicativos para mitigar saturación.","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5517847","mesa_semanal":null,"presentacion_gg":null,"total_afectados":22790},{"fecha":"2026-01-01","nombre":"Graneros Sin Internet","servicio":"Fijo","marca":"Claro","fijo_claro":652,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-01 16:06","fin":"2026-01-02 09:38","duracion_hrs":17.55,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"","causa_raiz":"","estado_rca":"","mitigacion":"","acciones":"","fecha_sol_acciones":"N/A","fen":"5516498","mesa_semanal":null,"presentacion_gg":null,"total_afectados":652},{"fecha":"2026-01-02","nombre":"Legado Cobranza","servicio":"Móvil","marca":"Claro y VTR","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-02 16:48","fin":"2026-01-02 20:02","duracion_hrs":3.23,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"No es posible acceder a la URL","causa_raiz":"Apagado de servidores programado","estado_rca":"","mitigacion":"Se procedió a habilitar VS en cluster","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5519510","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2026-01-02","nombre":"Siger","servicio":"Transversal","marca":"Claro","fijo_claro":0,"fijo_vtr":0,"movil_claro":396,"movil_vtr":0,"inicio":"2026-01-02 00:00","fin":"2026-01-20 23:59","duracion_hrs":455.98,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"No se cargaban en SIGER oficios y resoluciones enviados desde Subtel a Claro. No habia conectividad desde subtel a los servicios de clarochile, problemas de configuracion del FTP y problemas en la traducción del archivo xml enviado por Subtel.","causa_raiz":"Configuración DNA a servidores nuevos, configuracion FTP para documentos y modificación a codigo fuente que lee Xml Subtel. Esto además de solucionar el problema de los documentos de Clarochile, también se arregló un problema histórico en la recepción de los documentos para las otras empresas( claro comunicaciones, 155,110)","estado_rca":"Entregado","mitigacion":"Se realiza carga manual de documentos por parte del equipo de Reclamaciones de Contact Center.","acciones":"Se desplegar fix a nivel de código","fecha_sol_acciones":"2026-01-20","fen":"5541332","mesa_semanal":"2026-01-20","presentacion_gg":null,"total_afectados":396},{"fecha":"2026-01-03","nombre":"VTR HFC Machalí","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":2488,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-03 10:30","fin":"2026-01-03 23:25","duracion_hrs":12.92,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes HFC VTR sin servicio Internet, telefonia y TV en la comuna de Machali. (Clientes que no estaban en base de contención, presentaban degradación en su servicio)","causa_raiz":"Corte de FO por vandalismo","estado_rca":"Entregado","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"N/A","fen":"5519565","mesa_semanal":"2026-01-13","presentacion_gg":null,"total_afectados":2488},{"fecha":"2026-01-05","nombre":"Caída de enlace Konecta Perú","servicio":"Fijo","marca":"Claro y VTR","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-05 14:48","fin":"2026-01-05 16:49","duracion_hrs":2.02,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"Falla de conectividad en Call Center postventa (Konecta) por caída de enlace fisico","causa_raiz":"Corte de fibra óptica en el tramo internacional Santiago de Chile con el proveedor de última milla de Liberty, catalogado como avería masiva.","estado_rca":"Entregado","mitigacion":"1) Escalamiento por criticidad al máximo nivel del proveedor Liberty, proveedor de última milla con personal en campo restablecen avería masiva. 2) Instalación de nuevo enlace internacional con otro proveedor. 3) Mantener el túnel VPN como contingencia hasta la instalación del punto anterior.","acciones":"Instalación de nuevo enlace internacional con otro proveedor, el proveedor Claro Perú está finalizando la propuesta de implementación hasta el DC Independencia. Responsable compromiso: Contact Center","fecha_sol_acciones":"22/02/2026 (Fecha inicial) - Reprogramación para el 17-03-2026","fen":"5523793","mesa_semanal":"2026-01-13","presentacion_gg":null,"total_afectados":0},{"fecha":"2026-01-05","nombre":"Extracción data BI","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":7000,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-05 12:27","fin":"2026-01-05 22:14","duracion_hrs":9.78,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Error en la extracción de data de los clientes afectos a fallas masivas, provocando que los mecanismos de contención del IVR no sean aplicados (escenario de los clientes cuando llaman a Ccall no reciben la grabación de contención).","causa_raiz":"La causa del error se debe a que el largo del campo MODELO_DISPOSITIVO desde el CRM está superando el límite de caracteres configurados tanto en el proceso de extracción como en la tabla que se disponibiliza a la VPTO, para solventar se amplió el largo del campo en la tabla VTR_Soporte_Clientes de la VPTO","estado_rca":"Entregado","mitigacion":"Se realiza WA corrigiendo el dato de forma manual para que este se procesara de forma correcta.","acciones":"Se realiza una corrección en conjunto con Telco, donde se extendió atributo de BD.","fecha_sol_acciones":"2026-01-07","fen":"5561131","mesa_semanal":"2026-01-20","presentacion_gg":"2026-01-30","total_afectados":7000},{"fecha":"2026-01-08","nombre":"Duplicidad de cargos boleta","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":6554,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-08 10:55","fin":"2026-01-08 13:10","duracion_hrs":2.25,"dir_tecnica":"VPTI","criticidad":"P2","detalle":"Reclamo de clientes con cobros no reconocidos en su facturación","causa_raiz":"El incidente fue causado por un error interno en aplicativo OMC (componente offline mediation center de BRM) que provocó que algunos archivos fueran cargados mas de una vez (duplicados y triplicados afectando distintos DOM.","estado_rca":"Entregado","mitigacion":"Se realiza una limpieza de los archivos ya cargados del sistema, se reinicia el producto OMC, y cambio de parámetro para validación de duplicidad.","acciones":"1) Cambio de parámetro (Expire Time to Reject Duplicate Files), con soporte de especialista Oracle. 2) Ajuste de cargos en los clientes afectados.","fecha_sol_acciones":"1) 08-01-2026 (VPTI)  Implementado. 2) 12-01-2026 (VPTI y Facturación)  Implementado.","fen":"5528017","mesa_semanal":"2026-01-13","presentacion_gg":null,"total_afectados":6554},{"fecha":"2026-01-09","nombre":"Error notas de crédito","servicio":"Móvil","marca":"Claro","fijo_claro":0,"fijo_vtr":0,"movil_claro":3,"movil_vtr":0,"inicio":"2026-01-08 22:00","fin":"2026-01-09 09:28","duracion_hrs":2.02,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"Se detectó un incoveniente en la generacion de Notas de credito en One, que afectó al Contact Center Claro Móvil (Caso no fue informado en grupo CX)","causa_raiz":"Actividad programada Proveedor SOVOS (Caso no fue informado en grupo CX)","estado_rca":"","mitigacion":"Ajuste de parametros por parte de Sovos por Migracion a AWS","acciones":"No aplica","fecha_sol_acciones":"No aplica","fen":"5530144","mesa_semanal":"2026-01-13","presentacion_gg":null,"total_afectados":3},{"fecha":"2026-01-11","nombre":"Acceso MegaGo","servicio":"Fijo","marca":"Claro y VTR","fijo_claro":0,"fijo_vtr":1073,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-11 15:14","fin":"2026-01-11 18:09","duracion_hrs":2.92,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Inconvenientes para acceder a mega go, por problemas en el proveedor MegaGO","causa_raiz":"El incidente fue causado por la caída de un nodo del clúster bajo carga combinada (tráfico legítimo + ataque DDoS).","estado_rca":"Entregado","mitigacion":"Proveedor restaura el clúster, permitiendo nuevamente el acceso a la plataforma. Responsable Proveedor MegaGo","acciones":"Se finalizará contrato con Mega Go.","fecha_sol_acciones":"No aplica","fen":"5534218","mesa_semanal":"2026-01-13","presentacion_gg":null,"total_afectados":1073},{"fecha":"2026-01-12","nombre":"Acceso Supportal CC","servicio":"Transversal","marca":"Claro y VTR","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-12 08:30","fin":"2026-01-12 11:39","duracion_hrs":3.15,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"No es posible gestionar solicitudes al portal Sdesk","causa_raiz":"Se determina que no es un incidente, es parte de un proyecto de migración de SDESK","estado_rca":"Entregado","mitigacion":"A solicitud de Call Center, se realizan ajustes de conectividad y se integran aliados para tener acceso al Portal","acciones":"","fecha_sol_acciones":"No aplica","fen":"5535363","mesa_semanal":"2026-01-20","presentacion_gg":null,"total_afectados":0},{"fecha":"2026-01-12","nombre":"Desbloqueo de confianza IVR","servicio":"Móvil","marca":"Claro","fijo_claro":0,"fijo_vtr":0,"movil_claro":42547,"movil_vtr":0,"inicio":"2026-01-12 00:00","fin":"2026-01-19 13:00","duracion_hrs":181.0,"dir_tecnica":"VPTI","criticidad":"P2","detalle":"No es posible acceder a desbloqueo de confianza desde IVR.","causa_raiz":"Cambio de seguridad aplicado el día 12-ene para el cierre de puertos inseguros. Se logra detectar un bloqueo del puerto 80/HTTP con impacto en la integración para el servicio de desbloqueo de confianza.","estado_rca":"Entregado","mitigacion":"Se aplica una medida de tipo workaround para que el servicio se conecte directamente con los nodos de las solución y no través del balanceador.","acciones":"1) Configurar un nuevo “Virtual Service” que trabaje de forma interna y sin las restricciones de seguridad aplicadas al sitio (sdesk.clarochile.cl). 2) Se debe mejorar por el lado de IVR y TI el monitoreo de servicios, dado que el caso llego con 1 semana de desface.","fecha_sol_acciones":"13/02 VPTI -> (En curso) · 30/01 (Implementado)","fen":"5550984","mesa_semanal":"2026-01-27","presentacion_gg":"2026-01-30","total_afectados":42547},{"fecha":"2026-01-14","nombre":"Caída Supportal","servicio":"Transversal","marca":"Claro y VTR","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-14 11:40","fin":"2026-01-14 12:00","duracion_hrs":0.33,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"No es posible gestionar solicitudes al portal Sdesk","causa_raiz":"Se determina que no es un incidente, es parte de un proyecto de migración de SDESK","estado_rca":"Entregado","mitigacion":"A solicitud de Call Center, se realizan ajustes de conectividad y se integran aliados para tener acceso al Portal","acciones":"","fecha_sol_acciones":"","fen":"5535363","mesa_semanal":"2026-01-20","presentacion_gg":null,"total_afectados":0},{"fecha":"2026-01-14","nombre":"Visualización de boleta","servicio":"Transversal","marca":"Claro y VTR","fijo_claro":3,"fijo_vtr":156,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-14 20:48","fin":"2026-01-14 22:20","duracion_hrs":1.53,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Inconveniente al visualizar boletas en CRM One y Andes.","causa_raiz":"Ejecución de un proceso rutinario de limpieza, que eliminó accidentalmente archivos necesarios para el visor.","estado_rca":"Entregado","mitigacion":"Proveedor restauró los archivos eliminados","acciones":"1) Migración de la solución de visualización de boletas a Cloud AWS, con el objetivo de dar más estabilidad, elasticidad y redundancia. 2) Refuerzo del monitoreo de recursos y procesos críticos, con alertas tempranas para prevenir incidentes similares. 3) Reunión de escalamiento con VP de SOVOS para asegurar mejoras del servicio y futuro del contrato ClaroVTR vs SOVOS.","fecha_sol_acciones":"1) 08-01-2026 VPTI (Implementado). 2) 30-01-2026 VPTI (Implementado). 3) 22-01-2026 VPTI (Implementado).","fen":"5539808","mesa_semanal":"2026-01-20","presentacion_gg":"2026-01-30","total_afectados":159},{"fecha":"2026-01-14","nombre":"Acceso Biométrico a One","servicio":"Móvil","marca":"Claro","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-14 12:15","fin":"2026-01-14 21:20","duracion_hrs":9.08,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"Problemas para acceder a ONE call Centers GEA y Konecta","causa_raiz":"Apagado de servidor del servicio de Autentia; que utiliza el call center para acceso a ONE mediante biometría","estado_rca":"Pendiente","mitigacion":"Subida de servidor apagado de forma provisoria","acciones":"WA:Se habilita doble factor (MFA) a los ejecutivos de Call Center para que puedan acceder a ONE Solucion Definitiva:Subida de servidor de Autentia para Perú. Plan de migración del servidor a AWS","fecha_sol_acciones":"2026-02-26","fen":"5547539","mesa_semanal":"2026-01-20","presentacion_gg":null,"total_afectados":0},{"fecha":"2026-01-15","nombre":"Visualización de boleta","servicio":"Transversal","marca":"Claro y VTR","fijo_claro":67,"fijo_vtr":756,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-15 10:11","fin":"2026-01-15 11:23","duracion_hrs":1.2,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Se presentó una intermitencia en el servicio de visualización de boletas en línea desde Andes y One.","causa_raiz":"Informativo que envio Acepta ,Se envio a grupo CX de forma preventiva (intermitencia en la visualización de documentos)","estado_rca":"Entregado","mitigacion":"Solucionado por Sovos tras intermitencia presentada en sus servicios","acciones":"1) Migración de la solución de visualización de boletas a Cloud AWS, con el objetivo de dar más estabilidad, elasticidad y redundancia. 2) Refuerzo del monitoreo de recursos y procesos críticos, con alertas tempranas para prevenir incidentes similares. 3) Reunión de escalamiento con VP de SOVOS para asegurar mejoras del servicio y futuro del contrato ClaroVTR vs SOVOS.","fecha_sol_acciones":"1) 08-01-2026 VPTI (Implementado). 2) 30-01-2026 VPTI (Implementado). 3) 22-01-2026 VPTI (Implementado).","fen":"5540493","mesa_semanal":"2026-01-20","presentacion_gg":"2026-01-30","total_afectados":823},{"fecha":"2026-01-18","nombre":"HFC Antofagasta","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":341,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-18 13:13","fin":"2026-01-18 19:49","duracion_hrs":6.6,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Falla de red HFC VTR en la comuna de Antofagasta (341 clientes afectados)","causa_raiz":"Fuente de poder (energía)","estado_rca":"NA","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"NA","fen":"5545921","mesa_semanal":"2026-01-27","presentacion_gg":null,"total_afectados":341},{"fecha":"2026-01-18","nombre":"FTTH Tomé","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":2122,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-18 00:56","fin":"","duracion_hrs":null,"dir_tecnica":"VPTO","criticidad":"P3","detalle":"Corte de FFOO proveedor Movistar comuna de Tomé (2065 clientes Fijos FTTH VTR afectados)","causa_raiz":"Enlace FO Movistar quemado, red FTTH VTR comuna de Tomé (8 km de fibra quemada, ETR 7 días)","estado_rca":"En reparación","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"NA","fen":"5544657","mesa_semanal":"2026-01-27","presentacion_gg":null,"total_afectados":2122},{"fecha":"2026-01-19","nombre":"Degradación uso One y QDN","servicio":"Móvil","marca":"Claro","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-19 19:10","fin":"2026-01-20 05:00","duracion_hrs":9.83,"dir_tecnica":"VPTO","criticidad":"P2","detalle":"Degradación de servicios en: QDN, DCP, portal recargas y aprovisionamiento ONE.","causa_raiz":"Apagado del balanceador del Online Charging System (OCS) de Ericsson, en site Concert2, por problemas de temperatura en el equipo.","estado_rca":"Entregado","mitigacion":"Encendido y restablecimiento de balanceador","acciones":"VPTI enviará las acciones que ya se han realizado por parte de ellos, poniendo como ejemplo acciones realizadas en diciembre 2025, para ser documentadas por la mesa.","fecha_sol_acciones":"Entregar estatus sesión 03-02-2026","fen":"5548355","mesa_semanal":"2026-01-27","presentacion_gg":null,"total_afectados":0},{"fecha":"2026-01-19","nombre":"FTTH Chimbarongo","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":278,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-18 11:44","fin":"2026-01-22 08:24","duracion_hrs":92.67,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Corte de FFOO proveedor Movistar comuna de Chimbarongo (1929 clientes Fijos FTTH VTR afectados)","causa_raiz":"Golpe eléctrico en Ruta primaria de FFOO. Respaldo con señal degradada","estado_rca":"NA","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"NA","fen":"5545671","mesa_semanal":"2026-01-27","presentacion_gg":null,"total_afectados":278},{"fecha":"2026-01-20","nombre":"Visualización de boleta","servicio":"Transversal","marca":"Claro y VTR","fijo_claro":42,"fijo_vtr":627,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-20 16:32","fin":"2026-01-20 17:35","duracion_hrs":1.05,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Degradación visualización de boletas ONE y ANDES.","causa_raiz":"Se identifica herramienta de seguridad con alto consumo excesivo de recursos. (CPU y Memoria)","estado_rca":"Entregado","mitigacion":"Ajuste de configuración de la herramienta de seguridad, para optimizar recursos.","acciones":"_Migración de la solución de visualización de boletas a Cloud AWS, con el objetivo de dar más estabilidad, elasticidad y redundancia. _Refuerzo del monitoreo de recursos y procesos críticos, con alertas tempranas para prevenir incidentes similares. _Reunión de escalamiento con VP de SOVOS para asegurar mejoras del servicio y futuro del contrato ClaroVTR vs SOVOS","fecha_sol_acciones":"08/01 · 30/01 · 22/01","fen":"5549510","mesa_semanal":"2026-01-27","presentacion_gg":"2026-01-30","total_afectados":669},{"fecha":"2026-01-20","nombre":"HFC Nuñoa","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":1126,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-20 09:02","fin":"2026-01-20 17:48","duracion_hrs":8.77,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Trabajo programado condición 1+0 para 4 nodos HFC VTR en comuna de Ñuñoa (1126 clientes afectados)","causa_raiz":"Reparación de ruta FFOO primaria, se provoca perdida de servicio por conmutación a ruta secundaria.","estado_rca":"Entregado","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"NA","fen":"5548913","mesa_semanal":"2026-01-27","presentacion_gg":null,"total_afectados":1126},{"fecha":"2026-01-20","nombre":"HFC San Bernardo","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":198,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-20 03:32","fin":"2026-01-20 19:38","duracion_hrs":16.1,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Corte de FFOO red FTTH VTR comuna de San Bernardo (87 clientes afectados)","causa_raiz":"Corte de Fibra óptica por camión con carga alta","estado_rca":"Entregado","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"NA","fen":"5548716","mesa_semanal":"2026-01-27","presentacion_gg":null,"total_afectados":198},{"fecha":"2026-01-21","nombre":"HFC Rancagua","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":42,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-21 17:28","fin":"2026-01-21 21:43","duracion_hrs":4.25,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Corte de cable coaxial red HFC VTR comuna de Rancagua (42 clientes afectados)","causa_raiz":"Corte de cable coaxial 540","estado_rca":"Entregado","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"NA","fen":"5551490","mesa_semanal":"2026-01-27","presentacion_gg":null,"total_afectados":42},{"fecha":"2026-01-21","nombre":"NFTTH San Felipe","servicio":"Fijo","marca":"Claro y VTR","fijo_claro":0,"fijo_vtr":686,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-21 14:10","fin":"2026-01-23 09:14","duracion_hrs":43.07,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Corte de FFOO red NFTTH comuna de San Felipe (686 clientes afectados)","causa_raiz":"Corte de fibra óptica por vandalismo","estado_rca":"Entregado","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"NA","fen":"5551168","mesa_semanal":"2026-01-27","presentacion_gg":null,"total_afectados":686},{"fecha":"2026-01-21","nombre":"Eliminación descuentos retención Fijo","servicio":"Fijo","marca":"","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-21 19:21","fin":"","duracion_hrs":-1105051.35,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Incidencia en Andes/Fijo por eliminación automática de descuentos de retención (origen: GDP de Siebel),","causa_raiz":"Falla lógica en el proceso de GDP 1585. El sistema eliminaba beneficios vigentes de forma errónea durante el proceso batch.","estado_rca":"Entregado","mitigacion":"Rollback de GDP 1585 y se instaló un data fix","acciones":"Compromiso: Facturación deberá entregar la afectación total, puesto que se informa que este error se comienza a evidenciar desde el 28 de noviembre de 2025.","fecha_sol_acciones":"PENDIENTE","fen":"Crear ticket en Supportal","mesa_semanal":"2026-01-27","presentacion_gg":null,"total_afectados":0},{"fecha":"2026-01-26","nombre":"NFTTH Pudahuel","servicio":"Fijo","marca":"Claro y VTR","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-26 05:24","fin":"2026-01-28 11:47","duracion_hrs":54.38,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes fijos red Neutra sin servicio de Internet., Telefonia y TV en la comuna de Pudahuel","causa_raiz":"Ruta de fibra óptica quedama","estado_rca":"Entregado","mitigacion":"Contención","acciones":"No aplica","fecha_sol_acciones":"No aplica","fen":"5559172","mesa_semanal":"2026-02-03","presentacion_gg":null,"total_afectados":0},{"fecha":"2026-01-26","nombre":"FTTH Tomé","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":2122,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-26 00:56","fin":"","duracion_hrs":-1105152.93,"dir_tecnica":"VPTO","criticidad":"P3","detalle":"Clientes con servicio fijo VTR red FTTH sin servicio en comuna de Tomé (2.065 clientes)","causa_raiz":"FO proveedor Movistar quemada (8 km.)","estado_rca":"Entregado","mitigacion":"Contención","acciones":"No aplica","fecha_sol_acciones":"No aplica","fen":"5544657","mesa_semanal":"2026-01-27","presentacion_gg":null,"total_afectados":2122},{"fecha":"2026-01-27","nombre":"Sin Servicio Television en activaciones","servicio":"Fijo","marca":"Claro y VTR","fijo_claro":0,"fijo_vtr":87,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-27 10:10","fin":"2026-01-28 10:45","duracion_hrs":24.58,"dir_tecnica":"VPTO","criticidad":"P3","detalle":"Falla de aprovisionamiento para servicio IPTV Red Claro y VTR. Que afecto principalmente a las altas.","causa_raiz":"Falla en base de datos Tivo, problema a nivel global, solucionado con restauración de DB.","estado_rca":"Entregada","mitigacion":"","acciones":"","fecha_sol_acciones":"","fen":"5561177","mesa_semanal":"2026-02-03","presentacion_gg":null,"total_afectados":87},{"fecha":"2026-01-28","nombre":"Sin información General al ingresar en SV VTR","servicio":"Transversal","marca":"VTR","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-28 10:30","fin":"2026-01-28 12:00","duracion_hrs":1.5,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Indisponibilidad Sucursal Virtual VTR - Falla carga información post-login.","causa_raiz":"Problemas en servicio de visualización de documentos (servicio: Condor3). En abril se cumple la fecha de las boletas más antiguas.","estado_rca":"Entregada","mitigacion":"Pendiente","acciones":"Instalación de monitoreos en plataforma Zabbix. Solo se realizará un monitoreo, porque solo hay boletas históricas del cliente, con mayor plazo, porque el servicio será dado de baja.","fecha_sol_acciones":"2026-04-30","fen":"5562851","mesa_semanal":"2026-02-03","presentacion_gg":null,"total_afectados":0},{"fecha":"2026-01-29","nombre":"Llamadas Outbound Contact Center","servicio":"Móvil","marca":"Claro","fijo_claro":0,"fijo_vtr":0,"movil_claro":2300,"movil_vtr":0,"inicio":"2026-01-29 13:42","fin":"2026-01-29 18:45","duracion_hrs":5.05,"dir_tecnica":"","criticidad":"P3","detalle":"Afectación campañas spinner y retención.","causa_raiz":"En analisis","estado_rca":"Pendiente","mitigacion":"Sin intervención","acciones":"","fecha_sol_acciones":"","fen":"5564833","mesa_semanal":"2026-02-03","presentacion_gg":"2026-02-20","total_afectados":2300},{"fecha":"2026-01-30","nombre":"Órdenes de migración Fijo","servicio":"Fijo","marca":"Claro y VTR","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-30 10:40","fin":"2026-01-30 12:30","duracion_hrs":1.83,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"No es posible agendar migraciones (HFC a Neutra) en sistemas Siebel -TOA, pese a existir capacidad disponible.","causa_raiz":"Actualización realizada por Oracle, declarada si impacto. El despliegue de parche(Actualizacion) ejecutado en TOASR 4-0001930390.","estado_rca":"Entregado","mitigacion":"Se realizó la recreación del atributo de “migración” en TOA.","acciones":"N/A","fecha_sol_acciones":"No aplica","fen":"5567452","mesa_semanal":"2026-02-03","presentacion_gg":null,"total_afectados":0},{"fecha":"2026-01-30","nombre":"Degradación servicios Claro Fijo y Móvil","servicio":"Transversal","marca":"Claro","fijo_claro":1545,"fijo_vtr":7460,"movil_claro":2800,"movil_vtr":0,"inicio":"2026-01-30 11:20","fin":"2026-01-30 13:39","duracion_hrs":2.32,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes móvil Claro de zona Sur con degradación de servicio (Región de Araucanía, Los Rios, Los Lagos, Biobio) Q sitios afectados: 132","causa_raiz":"Corte de energía por tormenta eléctrica","estado_rca":"Entregado","mitigacion":"Clientes realizan Roaming","acciones":"NA","fecha_sol_acciones":"No aplica","fen":"5567562","mesa_semanal":"2026-02-03","presentacion_gg":null,"total_afectados":11805},{"fecha":"2026-01-30","nombre":"Error notas de crédito","servicio":"Móvil","marca":"Claro","fijo_claro":0,"fijo_vtr":0,"movil_claro":6,"movil_vtr":0,"inicio":"2026-01-30 13:22","fin":"2026-01-30 14:13","duracion_hrs":0.85,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"Usuarios no pueden ejecutar acciones de notas de crédito en CRM ONE.","causa_raiz":"Saturación en el servidor de foliación Sovos AWS.","estado_rca":"Entregado","mitigacion":"Las NC se generan una vez pasado el incidente por parte de los backoffice. El canal más afectado es el de cobranzas.","acciones":"N/A","fecha_sol_acciones":"No aplica","fen":"5567809","mesa_semanal":"2026-02-03","presentacion_gg":null,"total_afectados":6},{"fecha":"2026-02-02","nombre":"Error notas de crédito","servicio":"Móvil","marca":"Claro","fijo_claro":0,"fijo_vtr":0,"movil_claro":249,"movil_vtr":0,"inicio":"2026-02-02 08:36","fin":"2026-02-02 17:57","duracion_hrs":9.35,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"Usuarios no pueden ejecutar acciones de notas de crédito en CRM ONE.","causa_raiz":"Pendiente","estado_rca":"Pendiente","mitigacion":"Pendiente","acciones":"Reinicio de servidor de foliación ya que no repondía solcitudes","fecha_sol_acciones":"Implementacion de Monitoreo de servidor Cloud Acepta Foliacion","fen":"5571913","mesa_semanal":"2026-02-10","presentacion_gg":null,"total_afectados":249},{"fecha":"2026-02-02","nombre":"Falla NFTTH Independencia","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":2154,"movil_claro":0,"movil_vtr":0,"inicio":"2026-02-02 19:15","fin":"2026-02-03 06:53","duracion_hrs":11.64,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes fijos red NFTTH sin servicio en la comuna de Independencia","causa_raiz":"Corte de FO en Mufa","estado_rca":"NA","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"No aplica","fen":"5572952","mesa_semanal":"2026-02-10","presentacion_gg":null,"total_afectados":2154},{"fecha":"2026-02-02","nombre":"Tomé FTTH VTR Sin Servicio (Sector afectado por Incendio)","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":2065,"movil_claro":0,"movil_vtr":0,"inicio":"2026-02-03 14:20","fin":"2026-02-06 09:00","duracion_hrs":66.67,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes fijos red FTTH VTR sin servicio en la comuna de Tomé (2065 clientes afectados)","causa_raiz":"Corte de FO por incendio","estado_rca":"NA","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"No aplica","fen":"5574034","mesa_semanal":"2026-02-10","presentacion_gg":null,"total_afectados":2065},{"fecha":"2026-02-02","nombre":"San Antonio HFC VTR (sin Servicio TV Nodo 8)","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":37,"movil_claro":0,"movil_vtr":0,"inicio":"2026-02-03 10:36","fin":"2026-02-03 13:30","duracion_hrs":2.9,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes solo cable sin servicio de TV en comuna de San Antonio","causa_raiz":"Cortocircuito generado por un cable cortado (falla de red)","estado_rca":"NA","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"No aplica","fen":"5573738","mesa_semanal":"2026-02-10","presentacion_gg":null,"total_afectados":37},{"fecha":"2026-02-03","nombre":"Problemas de integración desde One a FVC","servicio":"Móvil","marca":"Claro y VTR","fijo_claro":0,"fijo_vtr":0,"movil_claro":60,"movil_vtr":0,"inicio":"2026-02-03 14:00","fin":"2026-02-03 15:52","duracion_hrs":1.87,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"No se integran ventas nuevas/migración de Front a One y ventas portabilidad sin respuesta OAP.","causa_raiz":"Saturación de hilos en servicios ABP (Error OSB-380000) al consumir la API del servicio de foliación Online","estado_rca":"Pendiente","mitigacion":"Desde sistemas se ejecuto rolling Bounce de ABP","acciones":"Amdocs: Configurar tiempos de espera de transacciones y habilitar el cierre de conexiones inactivas.","fecha_sol_acciones":"","fen":"5574129","mesa_semanal":"2026-02-10","presentacion_gg":null,"total_afectados":60},{"fecha":"2026-02-03","nombre":"Error finalizar ventas FVC","servicio":"Móvil","marca":"Claro","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2026-02-03 14:00","fin":"2026-02-03 15:52","duracion_hrs":1.87,"dir_tecnica":"Digital","criticidad":"P3","detalle":"No es posible finalizar ventas, ni contratación de servicios en FVC.","causa_raiz":"Pérdida de conectividad desde FVC (AWS) hacia backend. Sin intervención","estado_rca":"Pendiente","mitigacion":"Sin intervención.","acciones":"Digital: Implementar una configuración de Auto Scaling Gateway y túneles VPN S2S redundantes.","fecha_sol_acciones":"","fen":"5582561","mesa_semanal":null,"presentacion_gg":null,"total_afectados":0},{"fecha":"2026-02-03","nombre":"Penco HFC Sin Servicio (Incendio)","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":27,"movil_claro":0,"movil_vtr":0,"inicio":"2026-02-04 16:24","fin":"2026-02-06 16:34","duracion_hrs":48.17,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes fijos red HFC VTR sin servicio en la comuna de Penco (139 clientes afectados)","causa_raiz":"Corte de FO por incendio","estado_rca":"NA","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"NA","fen":"5575819","mesa_semanal":"2026-02-10","presentacion_gg":null,"total_afectados":27},{"fecha":"2026-02-03","nombre":"Degradación Servicio IPTV Maipú","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":1771,"movil_claro":0,"movil_vtr":0,"inicio":"","fin":"","duracion_hrs":null,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes fijos red NFTTH con servicio degradado OLT Templo Votivo en la comuna de Maipú","causa_raiz":"Corte de FO","estado_rca":"NA","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"NA","fen":"5577616","mesa_semanal":null,"presentacion_gg":null,"total_afectados":1771},{"fecha":"2026-02-06","nombre":"Copiapó NFTTH sin señal","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":680,"movil_claro":0,"movil_vtr":0,"inicio":"2026-02-06 12:10","fin":"2026-02-08 12:28","duracion_hrs":48.3,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes fijos red NFTTH sin servicio en la comuna de Copiapo","causa_raiz":"Corte de FO por descarga eléctrica","estado_rca":"NA","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"NA","fen":"5576574","mesa_semanal":"2026-02-10","presentacion_gg":null,"total_afectados":680},{"fecha":"2026-02-06","nombre":"Problemas en plataforma de pagos PDP por cambio de SW en BRM.","servicio":"Transversal","marca":"Claro y VTR","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2026-02-06 13:28","fin":"2026-02-06 14:24","duracion_hrs":0.93,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"\"El equipo de Call Center recibe reclamos de usuarios por pagos realizados que no se visualizan en el sistema Andes.\"","causa_raiz":"El incidente fue provocado por el despliegue del paquete de software vtr_billing_v34.4 (GDP-1516) en la plataforma BRM","estado_rca":"Entregado","mitigacion":"Se ejecutó un rollback exitoso del paquete de software afectado en BRM para estabilizar el sistema. (WA): Se realizó la re-inyección de pagos desde la plataforma PDP hacia BRM para procesar las transacciones que quedaron en estado fallido durante la ventana de inestabilidad.","acciones":"Evaluar la migración de datos críticos de Producción a QA para realizar pruebas con perfiles de clientes complejo","fecha_sol_acciones":"N/A","fen":"5579029","mesa_semanal":"2026-02-10","presentacion_gg":null,"total_afectados":0},{"fecha":"2026-02-08","nombre":"Talcahuano NFTTH","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":1919,"movil_claro":0,"movil_vtr":0,"inicio":"2026-02-08 18:18","fin":"2026-02-09 16:36","duracion_hrs":22.3,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes fijos red NFTTH sin servicio en la comuna de Talcahuano","causa_raiz":"Corte de FO por Vandalismo","estado_rca":"NA","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"NA","fen":"5581937","mesa_semanal":"2026-02-17","presentacion_gg":null,"total_afectados":1919},{"fecha":"2026-02-09","nombre":"Base de cobranzas no actualizada","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":68,"movil_claro":0,"movil_vtr":0,"inicio":"2026-02-09 14:26","fin":"2026-02-10 17:36","duracion_hrs":27.17,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Se detuvo la sincronización automática de datos de pagos entre la base de datos origen (BRM) y el sistema de reportes.","causa_raiz":"Servicio encargado de la replicación de datos de BRM se encontraba detenido.","estado_rca":"Entregado","mitigacion":"Se aplicó una exclusión forzada de la transacción bloqueada para liberar el servicio. Una vez reanudado, se priorizó la sincronización de la data para habilitar los reprocesos de los días 8 y 9 de febrero, normalizando la información de pagos.","acciones":"Implementación de monitoreo automático de \"Lag\" (retraso) en extractores con alertas críticas.","fecha_sol_acciones":"2026-02-11","fen":"5583507","mesa_semanal":"2026-02-17","presentacion_gg":null,"total_afectados":68},{"fecha":"2026-02-09","nombre":"Autentikar","servicio":"Transversal","marca":"Claro y VTR","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2026-02-09 18:09","fin":"2026-02-09 23:11","duracion_hrs":5.03,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Clientes no enrolados fueron impactados dado que hubo bloqueo total del flujo, ya que el sistema no podía realizar escrituras en la base de datos para nuevos registros","causa_raiz":"Se detectó que el motor de base de datos Autentikar entró en un modo de protección de solo lectura.","estado_rca":"Entregado","mitigacion":"Recuperación manual a un nuevo cluster saneado.","acciones":"Con el objeto de prevenir situaciones de este tipo se fortalecerán rutinas de mantenimiento y monitoreo de la Base de datos.","fecha_sol_acciones":"Implementado","fen":"5583329","mesa_semanal":"2026-02-17","presentacion_gg":null,"total_afectados":0},{"fecha":"2026-02-10","nombre":"Intermitencia canales IPTV","servicio":"Fijo","marca":"Claro y VTR","fijo_claro":3750,"fijo_vtr":9082,"movil_claro":0,"movil_vtr":0,"inicio":"","fin":"","duracion_hrs":1.6,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes ClaroVTR con servicio IPTV sin visualización de canales CHV, TVN y Canal 13. ( Afectacioón 10min).","causa_raiz":"Falla de encoder Ateme.","estado_rca":"Entregado.","mitigacion":"Reemplazo del método de conmutación en ventana de mantenimiento.","acciones":"NA","fecha_sol_acciones":"","fen":"5585358","mesa_semanal":null,"presentacion_gg":null,"total_afectados":12832},{"fecha":"2026-02-11","nombre":"Rancagua HFC","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":1490,"movil_claro":0,"movil_vtr":0,"inicio":"2026-02-11 19:45","fin":"2026-02-12 01:23","duracion_hrs":5.63,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes fijos red Claro HFC sin servicio de telefonia, televisión e Internet en la comuna de Rancagua","causa_raiz":"Corte de FO por vandalismo","estado_rca":"NA","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"NA","fen":"5586896","mesa_semanal":"2026-02-17","presentacion_gg":null,"total_afectados":1490},{"fecha":"2026-02-11","nombre":"Talcahuano NFTTH","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":814,"movil_claro":0,"movil_vtr":0,"inicio":"2026-02-11 19:45","fin":"2026-02-12 09:11","duracion_hrs":13.43,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes fijos red NFTTH sin servicio en la comuna de Talcahuano","causa_raiz":"Corte de FO por vandalismo","estado_rca":"NA","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"NA","fen":"5587003","mesa_semanal":"2026-02-17","presentacion_gg":null,"total_afectados":814},{"fecha":"2026-02-12","nombre":"Lentitud en Andes","servicio":"Transversal","marca":"Claro y VTR","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":233,"inicio":"2026-02-12 12:23","fin":"2026-02-12 13:14","duracion_hrs":0.85,"dir_tecnica":"Digital","criticidad":"P2","detalle":"Se detectó una degradación crítica en el rendimiento del BUS CORP, se presenta saturación por alta carga de proceso","causa_raiz":"En Análisis. Preliminarmente: Saturación de recursos en los nodos del BUS CORP debido a un pico anómalo de peticiones/transacciones concurrentes.","estado_rca":"Pendiente","mitigacion":"Ejecución de reinicio preventivo y controlado de los servicios en el BUS CORP para liberar memoria y CPU, normalizando el flujo de transacciones hacia Andes y servicios de terreno.","acciones":"Ajuste de parámetros de escalabilidad (tuning) en el BUS CORP.","fecha_sol_acciones":"Pendiente","fen":"5587921","mesa_semanal":"2026-02-17","presentacion_gg":null,"total_afectados":233},{"fecha":"2026-02-13","nombre":"Imagen congelada TNT Sports","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":13,"movil_claro":0,"movil_vtr":0,"inicio":"2026-02-13 18:02","fin":"2026-02-13 19:08","duracion_hrs":1.1,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes con servicio IPTV en red VTR presentan imagen congelada en canal TNT Sport Premium (CH855)","causa_raiz":"Problema en ruta de fibra por parte de proveedor","estado_rca":"NA","mitigacion":"Se conmuta a señal secundaria SRT","acciones":"NA","fecha_sol_acciones":"NA","fen":"5590148","mesa_semanal":"2026-02-17","presentacion_gg":null,"total_afectados":13},{"fecha":"2026-02-15","nombre":"La Calera FTTH","servicio":"Fijo","marca":"VTR","fijo_claro":0,"fijo_vtr":397,"movil_claro":0,"movil_vtr":0,"inicio":"2026-02-15 13:04","fin":"2026-02-16 14:24","duracion_hrs":25.33,"dir_tecnica":"VPTO","criticidad":"P4","detalle":"Clientes fijos red FTTH Claro sin servicio en la comuna de Calera","causa_raiz":"Cable de distribucion quemado por descarga electrica","estado_rca":"NA","mitigacion":"Contención","acciones":"NA","fecha_sol_acciones":"NA","fen":"5592016","mesa_semanal":"2026-02-24","presentacion_gg":null,"total_afectados":397},{"fecha":"2026-02-17","nombre":"Portal autogestión","servicio":"Transversal","marca":"Claro y VTR","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2026-02-17 16:41","fin":"2026-02-17 17:49","duracion_hrs":1.13,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"Se detectó una degradación funcional en el portal de autogestión que impide a los ejecutivos realizar dos acciones críticas de soporte: cambio de contraseñas y recuperación de claves de clientes","causa_raiz":"Falla de configuración post-migración de nube.","estado_rca":"Entregado","mitigacion":"En coordinación con el equipo de Soporte ISP Core, se intervino la tabla de DNS para alinearla con la nueva arquitectura en OCI","acciones":"Auditoría de cambios Pre-Migración","fecha_sol_acciones":"","fen":"5596030","mesa_semanal":"2026-02-24","presentacion_gg":null,"total_afectados":0},{"fecha":"2026-02-18","nombre":"Lentitud en QDN","servicio":"Móvil","marca":"Claro","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2026-02-18 19:41","fin":"2026-02-18 19:59","duracion_hrs":0.3,"dir_tecnica":"VPTI","criticidad":"P4","detalle":"Lentitud al consultar pcs en QDN","causa_raiz":"Actualmente la solución “QDN” tiene un diseño obsoleto que no garantiza alta disponibilidad para la nueva realidad de su servicio, por lo que el “QDN Connector” tiene pegado de transacciones que a la larga se traduce en indisponibilidad.","estado_rca":"N/A","mitigacion":"WA:Reinicio de servicios","acciones":"","fecha_sol_acciones":"","fen":"SIN FEN","mesa_semanal":"2026-02-24","presentacion_gg":null,"total_afectados":0},{"fecha":"2026-02-20","nombre":"Visualización de boleta","servicio":"Fijo","marca":"Claro y VTR","fijo_claro":0,"fijo_vtr":0,"movil_claro":0,"movil_vtr":0,"inicio":"2026-02-20 11:54","fin":"2026-02-20 12:06","duracion_hrs":0.2,"dir_tecnica":"VPTI","criticidad":"P3","detalle":"Intermitencia en servicio SOVOS que impidió la visualización de boleta en ANDES","causa_raiz":"Problema en servicios SII que afecto a SOVOS","estado_rca":"Pendiente","mitigacion":"Aplicada por SII (Entidad Externa)","acciones":"En analisis","fecha_sol_acciones":"Pendiente","fen":"5601756","mesa_semanal":"2026-02-24","presentacion_gg":null,"total_afectados":0},{"fecha":"2026-01-30","nombre":"Intermitencia PTV","servicio":"Fijo","marca":"Claro y VTR","fijo_claro":3871,"fijo_vtr":13113,"movil_claro":0,"movil_vtr":0,"inicio":"2026-01-30 20:38","fin":"","duracion_hrs":1.37,"dir_tecnica":"VPTO","criticidad":"P3","detalle":"Intermitencia en el servicio IPTV, evidenciada por demoras de hasta 5 segundos en la carga del canal al realizar el cambio, durante un periodo de 15 minutos.","causa_raiz":"Falla en el servicio de egress de los servidores origin Velocix, post fase 1 del upgrade de Velocix, en el marco del proyecto de inserción de publicidad en IPTV.","estado_rca":"Entregado","mitigacion":"Rollback IPTV Upgrade fase1","acciones":"Pendiente","fecha_sol_acciones":"No aplica","fen":"5568437","mesa_semanal":null,"presentacion_gg":"2026-02-26","total_afectados":16984}],
+  fricciones: [{"fecha_ingreso":"2025-12-04","estado":"En curso","nombre":"Bolsas Roaming","responsable_cx":"Alejandra Ferreira, CX","tipo":"Facturación","servicio":"Transversal","marca":"Claro"},{"fecha_ingreso":"2025-11-28","estado":"En curso","nombre":"Derivación IVR VTR móvil a Claro Móvil","responsable_cx":"PENDIENTE","tipo":"Sistemas/plataformas","servicio":"Móvil","marca":"Claro y VTR"},{"fecha_ingreso":"2025-11-20","estado":"En curso","nombre":"Permiso trabajos en Data Center","responsable_cx":"Alejandra Ferreira, CX","tipo":"Sistemas/plataformas","servicio":"Transversal","marca":"Claro y VTR"},{"fecha_ingreso":"2025-12-16","estado":"Sin estado","nombre":"Flujo incidencias IVR","responsable_cx":"Alejandra Ferreira, CX","tipo":"","servicio":"","marca":""},{"fecha_ingreso":"2025-12-30","estado":"En curso","nombre":"Perfil Cliente Offline","responsable_cx":"","tipo":"Sistemas/plataformas","servicio":"Fijo","marca":"VTR"},{"fecha_ingreso":"2026-01-21","estado":"Cerrado","nombre":"Error en URL activacion-equipo VTR","responsable_cx":"Verónica Robles, CX","tipo":"Sistemas/plataformas","servicio":"Fijo","marca":"VTR"}],
+  rcas: [{"fecha":"03-nov","incidencia":"Aprovisionamiento OSM Detenido","servicio":"Fijo","criticidad":"P3","estado_plan":"Abierto","fen":"5426225","fecha_solucion":"2026-01-31"},{"fecha":"10-dic","incidencia":"Distorsión en Llamadas Inbound (Robotización)","servicio":"Móvil","criticidad":"P3","estado_plan":"Abierto","fen":"5482928","fecha_solucion":"2026-01-27"},{"fecha":"10-dic","incidencia":"FPV (Error de Acceso)","servicio":"Móvil","criticidad":"P4","estado_plan":"Abierto","fen":"5482928","fecha_solucion":"2026-01-27"},{"fecha":"11-dic","incidencia":"Ventas Plan L sin PYD","servicio":"Móvil","criticidad":"P4","estado_plan":"Abierto","fen":"FEN EN CURSO","fecha_solucion":"N/A"},{"fecha":"23-dic","incidencia":"IVR Claro","servicio":"Transversal","criticidad":"P2","estado_plan":"Abierto","fen":"5502964","fecha_solucion":""},{"fecha":"26-dic","incidencia":"Encolamiento de ordenes","servicio":"Fijo","criticidad":"P3","estado_plan":"Abierto","fen":"5506831","fecha_solucion":""},{"fecha":"05-ene","incidencia":"Caída de enlace Konecta","servicio":"Transversal","criticidad":"P4","estado_plan":"Abierto","fen":"5523793","fecha_solucion":""},{"fecha":"12-ene","incidencia":"Acceso Supportal Contact Center","servicio":"Transversal","criticidad":"","estado_plan":"En curso","fen":"5535363","fecha_solucion":""}]
+};
+
+// ============================================================
+// STATE
+// ============================================================
+let allData = { ...RAW_DATA, fijoData: null };
+let filteredInc = [...allData.incidencias];
+let currentPage = 1;
+const PAGE_SIZE = 15;
+let charts = {};
+
+// ============================================================
+// INIT
+// ============================================================
+document.addEventListener('DOMContentLoaded', () => {
+  console.log('%c Dashboard Incidencias v3.0 cargado ✓', 'color:#67AD2F;font-weight:bold;font-size:14px');
+  console.log('Datos precargados:', RAW_DATA.incidencias.length, 'incidencias');
+  // Set semana
+  const now = new Date();
+  const monday = new Date(now);
+  monday.setDate(now.getDate() - now.getDay() + 1);
+  const friday = new Date(monday);
+  friday.setDate(monday.getDate() + 4);
+  const fmt = d => d.toLocaleDateString('es-CL', {day:'2-digit',month:'short'});
+  document.getElementById('semanaActual').textContent = `Semana ${fmt(monday)} – ${fmt(friday)}`;
+
+  // Fill filter options
+  const meses = [...new Set(allData.incidencias.map(i => i.fecha.slice(0,7)))].sort();
+  const sel = document.getElementById('filterMes');
+  meses.forEach(m => {
+    const opt = document.createElement('option');
+    opt.value = m;
+    const [y,mo] = m.split('-');
+    opt.textContent = new Date(+y, +mo-1, 1).toLocaleDateString('es-CL',{month:'long',year:'numeric'});
+    sel.appendChild(opt);
+  });
+
+  applyFilters();
+  renderFricciones();
+  renderRCAs();
+  renderFijoCharts(null);
+  initMeetings();
+});
+
+// ============================================================
+// MULTISELECT SERVICIO
+// ============================================================
+function toggleMsDropdown() {
+  document.getElementById('msTrigger').classList.toggle('open');
+  document.getElementById('msDropdown').classList.toggle('open');
+}
+document.addEventListener('click', e => {
+  if (!document.getElementById('msWrap').contains(e.target)) {
+    document.getElementById('msTrigger').classList.remove('open');
+    document.getElementById('msDropdown').classList.remove('open');
+  }
+});
+function getSelectedServicios() {
+  return [...document.querySelectorAll('.ms-cb:checked')].map(cb => cb.value);
+}
+function updateMsLabel() {
+  const sel = getSelectedServicios();
+  const all = document.querySelectorAll('.ms-cb').length;
+  const trigger = document.getElementById('msTrigger');
+  const label = document.getElementById('msLabel');
+  if (sel.length === 0 || sel.length === all) {
+    label.innerHTML = 'Todos';
+    document.getElementById('msAll').checked = true;
+    document.getElementById('msAll').indeterminate = false;
+  } else {
+    document.getElementById('msAll').checked = false;
+    document.getElementById('msAll').indeterminate = true;
+    label.innerHTML = sel.map(s=>`<span class="ms-tag">${s}</span>`).join(' ');
+  }
+  // mark checked options
+  document.querySelectorAll('.ms-option:not(.ms-all)').forEach(opt => {
+    const cb = opt.querySelector('input');
+    opt.classList.toggle('checked', cb.checked);
+  });
+}
+function toggleAllServicios(cb) {
+  document.querySelectorAll('.ms-cb').forEach(c => c.checked = cb.checked);
+  updateMsLabel();
+  applyFilters();
+}
+function onServicioChange() {
+  updateMsLabel();
+  applyFilters();
+}
+
+function applyFilters() {
+  const mes = document.getElementById('filterMes').value;
+  const crit = document.getElementById('filterCrit').value;
+  const dir = document.getElementById('filterDir').value;
+  const selectedServs = getSelectedServicios();
+
+  filteredInc = allData.incidencias.filter(i => {
+    if (mes !== 'all' && !i.fecha.startsWith(mes)) return false;
+    if (crit !== 'all' && i.criticidad !== crit) return false;
+    if (selectedServs.length > 0 && !selectedServs.includes(i.servicio)) return false;
+    if (dir !== 'all' && i.dir_tecnica !== dir) return false;
+    return true;
+  });
+
+  currentPage = 1;
+  renderKPIs();
+  renderCharts();
+  renderTable();
+}
+
+// ============================================================
+// KPIs
+// ============================================================
+function renderKPIs() {
+  document.getElementById('kpiTotal').textContent = filteredInc.length;
+  const totalAf = filteredInc.reduce((s,i) => s+i.total_afectados, 0);
+  document.getElementById('kpiAfectados').textContent = totalAf.toLocaleString('es-CL');
+  const conDur = filteredInc.filter(i => i.duracion_hrs > 0);
+  const mttr = conDur.length ? (conDur.reduce((s,i) => s+i.duracion_hrs, 0)/conDur.length).toFixed(1) : '—';
+  document.getElementById('kpiMTTR').textContent = mttr !== '—' ? mttr + 'h' : '—';
+  const rcaAb = allData.rcas.filter(r => r.estado_plan === 'Abierto' || r.estado_plan === 'En curso').length;
+  document.getElementById('kpiRCA').textContent = rcaAb;
+}
+
+// ============================================================
+// CHARTS
+// ============================================================
+Chart.register(ChartDataLabels);
+
+// PPT brand palette
+const CRIT_COLORS = { P1:'#ED0000', P2:'#EA5B0C', P3:'#D97706', P4:'#004F9F' };
+const DIR_COLORS  = { VPTI:'#004F9F', VPTO:'#CD1719', Digital:'#049AB0', GTM:'#67AD2F', '':'#555' };
+const BRAND_CLARO = '#D97706';
+const BRAND_VTR   = '#EA5B0C';
+const TEAL        = '#049AB0';
+const RED         = '#CD1719';
+const GREEN       = '#67AD2F';
+
+// Shared datalabel config helpers
+const dlBar = (color='#333', size=9) => ({
+  color, font:{size, weight:'700', family:"'DM Mono',monospace"},
+  anchor:'end', align:'end', offset:2,
+  formatter: v => v > 0 ? (v >= 1000 ? (v/1000).toFixed(1)+'k' : v) : '',
+  clamp: true,
+});
+const dlBarInside = (color='#fff', size=9) => ({
+  color, font:{size, weight:'700', family:"'DM Mono',monospace"},
+  anchor:'center', align:'center',
+  formatter: v => v > 0 ? (v >= 1000 ? (v/1000).toFixed(1)+'k' : v) : '',
+});
+const dlLine = (color='#333', size=9) => ({
+  color, font:{size, weight:'700', family:"'DM Mono',monospace"},
+  anchor:'top', align:'top', offset:4,
+  formatter: v => v != null && v > 0 ? (v >= 1000 ? (v/1000).toFixed(1)+'k' : v) : '',
+});
+const noLabels = { datalabels:{ display:false } };
+
+function renderCharts() {
+  const meses = [...new Set(filteredInc.map(i => i.fecha.slice(0,7)))].sort();
+  const mesLabels = meses.map(m => {
+    const [y,mo] = m.split('-');
+    return new Date(+y,+mo-1,1).toLocaleDateString('es-CL',{month:'short',year:'2-digit'});
+  });
+  const SC = '#e8e9ec'; // scale grid color
+  const TC = '#666';    // tick color
+
+  const crits = ['P1','P2','P3','P4'];
+
+  // ── Incidencias por mes x criticidad (stacked bar)
+  const barDatasets = crits.map(c => ({
+    label: c,
+    data: meses.map(m => filteredInc.filter(i=>i.fecha.startsWith(m)&&i.criticidad===c).length),
+    backgroundColor: CRIT_COLORS[c]+'dd',
+    borderRadius: 3,
+    datalabels: dlBarInside('#fff', 8),
+  }));
+  makeChart('chartBarMes','bar',{labels:mesLabels,datasets:barDatasets},{
+    plugins:{legend:{labels:{color:TC,font:{size:10},boxWidth:10}}},
+    scales:{
+      x:{stacked:true,ticks:{color:TC,font:{size:9}},grid:{color:SC}},
+      y:{stacked:true,ticks:{color:TC,font:{size:9}},grid:{color:SC}}
+    },
+    responsive:true,maintainAspectRatio:true
+  });
+
+  // ── Clientes afectados por mes
+  const afData = meses.map(m => filteredInc.filter(i=>i.fecha.startsWith(m)).reduce((s,i)=>s+i.total_afectados,0));
+  makeChart('chartAfectados','bar',{
+    labels:mesLabels,
+    datasets:[{
+      label:'Clientes afectados', data:afData,
+      backgroundColor: RED+'99', borderColor: RED, borderWidth:2, borderRadius:4,
+      datalabels: dlBar('#f0f0f0', 9),
+    }]
+  },{
+    plugins:{legend:{display:false}},
+    scales:{
+      x:{ticks:{color:TC,font:{size:9}},grid:{color:SC}},
+      y:{ticks:{color:TC,font:{size:9},callback:v=>v>=1000?(v/1000).toFixed(0)+'k':v},grid:{color:SC}}
+    },
+    responsive:true,maintainAspectRatio:true
+  });
+
+  // ── Donut criticidad
+  const critCounts = crits.map(c => filteredInc.filter(i=>i.criticidad===c).length);
+  makeChart('chartDonuts','doughnut',{
+    labels:crits,
+    datasets:[{
+      data:critCounts,
+      backgroundColor:crits.map(c=>CRIT_COLORS[c]+'dd'),
+      borderColor:'#ffffff',borderWidth:3,
+      datalabels:{
+        color:'#fff', font:{size:10,weight:'700',family:"'DM Mono',monospace"},
+        anchor:'center', align:'center',
+        formatter:(v,ctx)=> v>0 ? `${ctx.chart.data.labels[ctx.dataIndex]}\n${v}` : '',
+      }
+    }]
+  },{
+    plugins:{legend:{position:'bottom',labels:{color:TC,font:{size:11},padding:12,boxWidth:10}}},
+    cutout:'60%',responsive:true,maintainAspectRatio:true
+  });
+
+  // ── Por dirección técnica (horizontal bar)
+  const dirs = ['VPTI','VPTO','Digital','GTM'];
+  const dirCounts = dirs.map(d => filteredInc.filter(i=>i.dir_tecnica===d).length);
+  makeChart('chartDir','bar',{
+    labels:dirs,
+    datasets:[{
+      data:dirCounts,
+      backgroundColor:dirs.map(d=>DIR_COLORS[d]+'dd'),
+      borderRadius:5,
+      datalabels:{ color:'#f0f0f0', font:{size:10,weight:'700',family:"'DM Mono',monospace"}, anchor:'end', align:'end', offset:2, formatter:v=>v||'' }
+    }]
+  },{
+    indexAxis:'y',
+    plugins:{legend:{display:false}},
+    scales:{
+      x:{ticks:{color:TC,font:{size:9}},grid:{color:SC}},
+      y:{ticks:{color:TC,font:{size:11}},grid:{display:false}}
+    },responsive:true,maintainAspectRatio:true
+  });
+
+  // ── Pie por servicio
+  const servs = ['Fijo','Móvil','Transversal'];
+  const servCounts = servs.map(s => filteredInc.filter(i=>i.servicio===s).length);
+  makeChart('chartServicio','pie',{
+    labels:servs,
+    datasets:[{
+      data:servCounts,
+      backgroundColor:['#004F9F99','#049AB099','#EA5B0C99'],
+      borderColor:'#ffffff',borderWidth:2,
+      datalabels:{
+        color:'#fff', font:{size:10,weight:'700',family:"'DM Mono',monospace"},
+        formatter:(v,ctx)=> v>0 ? `${ctx.chart.data.labels[ctx.dataIndex]}\n${v}` : '',
+      }
+    }]
+  },{
+    plugins:{legend:{position:'bottom',labels:{color:TC,font:{size:11},padding:12,boxWidth:10}}},
+    responsive:true,maintainAspectRatio:true
+  });
+
+  // ── Afectados por mes x criticidad (stacked)
+  const afCritDatasets = crits.map(c => ({
+    label: c,
+    data: meses.map(m => filteredInc.filter(i=>i.fecha.startsWith(m)&&i.criticidad===c).reduce((s,i)=>s+i.total_afectados,0)),
+    backgroundColor: CRIT_COLORS[c]+'cc',
+    borderColor: CRIT_COLORS[c],
+    borderWidth:1, borderRadius:3,
+    datalabels: dlBarInside('#fff', 8),
+  }));
+  makeChart('chartAfectadosCrit','bar',{labels:mesLabels,datasets:afCritDatasets},{
+    plugins:{legend:{labels:{color:TC,font:{size:10},boxWidth:10}}},
+    scales:{
+      x:{stacked:true,ticks:{color:TC,font:{size:9}},grid:{color:SC}},
+      y:{stacked:true,ticks:{color:TC,font:{size:9},callback:v=>v>=1000?(v/1000).toFixed(0)+'k':v},grid:{color:SC}}
+    },
+    responsive:true,maintainAspectRatio:true
+  });
+}
+
+function makeChart(id, type, data, options) {
+  if (charts[id]) charts[id].destroy();
+  const ctx = document.getElementById(id).getContext('2d');
+  charts[id] = new Chart(ctx, {type, data, options:{...options, animation:{duration:400}}});
+}
+
+// ============================================================
+// TABLE - INCIDENCIAS
+// ============================================================
+function renderTable() {
+  const total = filteredInc.length;
+  const pages = Math.ceil(total/PAGE_SIZE);
+  const start = (currentPage-1)*PAGE_SIZE;
+  const page = filteredInc.slice(start, start+PAGE_SIZE);
+  
+  document.getElementById('tableCount').textContent = `${total} registros · clic en fila para ver ficha`;
+  document.getElementById('pageInfo').textContent = `${start+1}–${Math.min(start+PAGE_SIZE,total)} de ${total}`;
+  document.getElementById('btnPrev').disabled = currentPage===1;
+  document.getElementById('btnNext').disabled = currentPage>=pages;
+
+  const body = document.getElementById('tableBody');
+  body.innerHTML = page.map((i, idx) => `
+    <tr class="row-clickable" onclick="openFicha(${start+idx})">
+      <td>${i.fecha}</td>
+      <td>
+        <div style="font-size:11px;font-weight:600;color:var(--text)">${i.nombre}</div>
+        <div class="hint-expand">↗ ver ficha</div>
+      </td>
+      <td>${i.servicio}</td>
+      <td><span class="badge badge-${i.criticidad}">${i.criticidad}</span></td>
+      <td>${i.dir_tecnica}</td>
+      <td class="cell-num">${i.total_afectados.toLocaleString('es-CL')}</td>
+      <td class="cell-dur">${i.duracion_hrs ? i.duracion_hrs.toFixed(1)+'h' : '—'}</td>
+      <td>${i.estado_rca ? `<span class="badge ${i.estado_rca==='Entregado'?'badge-cerrado':'badge-abierto'}">${i.estado_rca}</span>` : '—'}</td>
+    </tr>
+  `).join('');
+}
+
+function changePage(delta) {
+  const pages = Math.ceil(filteredInc.length/PAGE_SIZE);
+  currentPage = Math.max(1, Math.min(pages, currentPage+delta));
+  renderTable();
+}
+
+// ============================================================
+// FRICCIONES
+// ============================================================
+function renderFricciones() {
+  const fr = allData.fricciones;
+  document.getElementById('friccionesCount').textContent = `${fr.length} registros`;
+  document.getElementById('friccionesBody').innerHTML = fr.map(f => {
+    const estadoClass = f.estado==='Cerrado'?'badge-cerrado':f.estado==='En curso'?'badge-curso':'badge-abierto';
+    return `<tr>
+      <td>${f.fecha_ingreso}</td>
+      <td class="cell-nombre" title="${f.nombre}">${f.nombre}</td>
+      <td>${f.tipo||'—'}</td>
+      <td>${f.servicio||'—'}</td>
+      <td>${f.marca||'—'}</td>
+      <td>${f.responsable_cx||'—'}</td>
+      <td><span class="badge ${estadoClass}">${f.estado||'—'}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+// ============================================================
+// RCA
+// ============================================================
+function renderRCAs() {
+  const rcas = allData.rcas;
+  document.getElementById('rcaCount').textContent = `${rcas.length} registros`;
+  document.getElementById('rcaBody').innerHTML = rcas.map(r => {
+    const critClass = r.criticidad ? `badge-${r.criticidad}` : '';
+    const planClass = r.estado_plan==='Abierto'||r.estado_plan==='En curso'?'badge-abierto':'badge-cerrado';
+    return `<tr>
+      <td>${r.fecha}</td>
+      <td class="cell-nombre" title="${r.incidencia}">${r.incidencia}</td>
+      <td>${r.servicio}</td>
+      <td>${r.criticidad?`<span class="badge ${critClass}">${r.criticidad}</span>`:'—'}</td>
+      <td>${r.fecha_solucion||'—'}</td>
+      <td><span class="badge ${planClass}">${r.estado_plan}</span></td>
+      <td>${r.fen}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ============================================================
+// TABS
+// ============================================================
+function switchTab(name, el) {
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('tab-'+name).classList.add('active');
+}
+
+// ============================================================
+// FICHA DE INCIDENCIA
+// ============================================================
+function openFicha(idx) {
+  const i = filteredInc[idx];
+  if (!i) return;
+
+  // Header
+  document.getElementById('fichaNombre').textContent = i.nombre;
+  const critEl = document.getElementById('fichaCrit');
+  critEl.textContent = i.criticidad;
+  critEl.className = `badge badge-${i.criticidad}`;
+  document.getElementById('fichaFecha').textContent = i.fecha;
+  document.getElementById('fichaDirTec').textContent = '📍 ' + (i.dir_tecnica || '—');
+  document.getElementById('fichaFen').textContent = i.fen ? 'FEN: ' + i.fen : '';
+
+  // KPIs temporales
+  document.getElementById('fichaInicio').textContent = i.inicio || '—';
+  document.getElementById('fichaFin').textContent = i.fin || '—';
+  document.getElementById('fichaDuracion').textContent = i.duracion_hrs ? i.duracion_hrs.toFixed(1) : '—';
+  document.getElementById('fichaAfectados').textContent = i.total_afectados.toLocaleString('es-CL');
+
+  // Desglose afectados por segmento
+  const segs = [
+    {label:'Fijo Claro', val:i.fijo_claro, color:'#ffd166'},
+    {label:'Fijo VTR', val:i.fijo_vtr, color:'#fb8500'},
+    {label:'Móvil Claro', val:i.movil_claro, color:'var(--accent3)'},
+    {label:'Móvil VTR', val:i.movil_vtr, color:'#4361ee'},
+  ].filter(s => s.val > 0);
+  document.getElementById('fichaAfectadosGrid').innerHTML = segs.length ? segs.map(s => `
+    <div style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;border-top:2px solid ${s.color}">
+      <div style="font-size:9px;font-family:'DM Mono',monospace;color:var(--text3);text-transform:uppercase;letter-spacing:.1em;margin-bottom:4px">${s.label}</div>
+      <div style="font-size:18px;font-weight:800;color:${s.color}">${s.val.toLocaleString('es-CL')}</div>
+    </div>
+  `).join('') : '';
+
+  // Textos
+  document.getElementById('fichaDetalle').textContent = i.detalle || 'Sin detalle registrado.';
+  document.getElementById('fichaCausa').textContent = i.causa_raiz || 'Causa raíz pendiente.';
+  document.getElementById('fichaMitigacion').textContent = i.mitigacion || 'Sin registro de mitigación.';
+  document.getElementById('fichaAcciones').textContent = i.acciones || 'Sin acciones futuras registradas.';
+
+  const fechaSol = i.fecha_sol_acciones;
+  document.getElementById('fichaFechaSol').textContent = fechaSol && fechaSol !== 'None' 
+    ? '📅 Fecha solución: ' + fechaSol 
+    : '';
+
+  document.getElementById('fichaOverlay').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeFicha() {
+  document.getElementById('fichaOverlay').classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+function closeFichaIfBg(e) {
+  if (e.target === document.getElementById('fichaOverlay')) closeFicha();
+}
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeFicha(); });
+
+
+// ============================================================
+// REUNIONES — MESA SEMANAL Y PRESENTACIÓN GG
+// ============================================================
+function initMeetings() {
+  // Collect unique dates from the data
+  const mesaDates  = [...new Set(allData.incidencias.map(i => i.mesa_semanal).filter(Boolean))].sort();
+  const ggDates    = [...new Set(allData.incidencias.map(i => i.presentacion_gg).filter(Boolean))].sort();
+
+  const fmtDate = d => {
+    const [y,m,day] = d.split('-');
+    return new Date(+y,+m-1,+day).toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  };
+
+  const selMesa = document.getElementById('selectMesa');
+  mesaDates.forEach(d => {
+    const opt = document.createElement('option');
+    opt.value = d;
+    opt.textContent = fmtDate(d);
+    selMesa.appendChild(opt);
+  });
+
+  const selGG = document.getElementById('selectGG');
+  ggDates.forEach(d => {
+    const opt = document.createElement('option');
+    opt.value = d;
+    opt.textContent = fmtDate(d);
+    selGG.appendChild(opt);
+  });
+
+  // Auto-select most recent dates
+  if (mesaDates.length) {
+    selMesa.value = mesaDates[mesaDates.length - 1];
+    renderMesa();
+  }
+  if (ggDates.length) {
+    selGG.value = ggDates[ggDates.length - 1];
+    renderGG();
+  }
+}
+
+function buildMeetingTable(incs, wrapId, countId, critsId, footerId, colorVar) {
+  const wrap = document.getElementById(wrapId);
+  const critOrder = ['P1','P2','P3','P4'];
+  const sorted = [...incs].sort((a,b) => critOrder.indexOf(a.criticidad) - critOrder.indexOf(b.criticidad));
+
+  if (!sorted.length) {
+    wrap.innerHTML = '<div class="meeting-empty">Sin incidencias para esta fecha.</div>';
+    document.getElementById(footerId).style.display = 'none';
+    return;
+  }
+
+  wrap.innerHTML = `
+    <table class="meeting-table">
+      <thead>
+        <tr>
+          <th>Fecha</th>
+          <th>Incidencia</th>
+          <th>Crit.</th>
+          <th>Servicio</th>
+          <th>Dir. Técnica</th>
+          <th>Afectados</th>
+          <th>Estado RCA</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${sorted.map((i, idx) => {
+          const globalIdx = allData.incidencias.indexOf(i);
+          return `<tr class="row-clickable" onclick="openFicha(${globalIdx})">
+            <td>${i.fecha}</td>
+            <td><div class="cell-nombre-sm" title="${i.nombre}">${i.nombre}</div><div class="hint-expand">↗ ver ficha</div></td>
+            <td><span class="badge badge-${i.criticidad}">${i.criticidad}</span></td>
+            <td>${i.servicio}</td>
+            <td>${i.dir_tecnica}</td>
+            <td class="cell-num">${i.total_afectados.toLocaleString('es-CL')}</td>
+            <td>${i.estado_rca ? `<span class="badge ${i.estado_rca==='Entregado'?'badge-cerrado':'badge-abierto'}">${i.estado_rca}</span>` : '—'}</td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>`;
+
+  // Footer
+  document.getElementById(footerId).style.display = 'flex';
+  const totalAfect = sorted.reduce((s,i) => s + i.total_afectados, 0);
+  document.getElementById(countId).textContent =
+    `${sorted.length} incidencia${sorted.length!==1?'s':''} · ${totalAfect.toLocaleString('es-CL')} clientes afectados`;
+
+  // Crit summary badges
+  const critCounts = {};
+  sorted.forEach(i => { critCounts[i.criticidad] = (critCounts[i.criticidad]||0)+1; });
+  document.getElementById(critsId).innerHTML = critOrder
+    .filter(c => critCounts[c])
+    .map(c => `<span class="badge badge-${c}">${c}: ${critCounts[c]}</span>`)
+    .join('');
+}
+
+function renderMesa() {
+  const date = document.getElementById('selectMesa').value;
+  if (!date) {
+    document.getElementById('mesaTableWrap').innerHTML = '<div class="meeting-empty">Selecciona una fecha para ver las incidencias de esa mesa.</div>';
+    document.getElementById('mesaFooter').style.display = 'none';
+    return;
+  }
+  const incs = allData.incidencias.filter(i => i.mesa_semanal === date);
+  buildMeetingTable(incs, 'mesaTableWrap', 'mesaCount', 'mesaCrits', 'mesaFooter', '--claro-red');
+}
+
+function renderGG() {
+  const date = document.getElementById('selectGG').value;
+  if (!date) {
+    document.getElementById('ggTableWrap').innerHTML = '<div class="meeting-empty">Selecciona una fecha para ver las incidencias programadas.</div>';
+    document.getElementById('ggFooter').style.display = 'none';
+    return;
+  }
+  const incs = allData.incidencias.filter(i => i.presentacion_gg === date);
+  buildMeetingTable(incs, 'ggTableWrap', 'ggCount', 'ggCrits', 'ggFooter', '--claro-blue');
+}
+
+// ============================================================
+// FALLAS FIJO POR TECNOLOGIA Y MARCA (datos: Indicadores fijo)
+// ============================================================
+const FIJO_DATA = {
+  meses: ['Oct-25','Nov-25','Dic-25','Ene-26','Feb-26'],
+  claro: {
+    HFC_bitacora:  [18601,20117,1717,2678,828],
+    HFC_masivos:   [0,0,0,9797,2560],
+    HFC_total:     [18601,20117,0,12475,3388],
+    FTTH_bitacora: [6336,2261,847,1311,342],
+    FTTH_masivos:  [0,0,0,2851,267],
+    FTTH_total:    [6336,2261,372,4162,609],
+    NFTTH_bitacora:[16727,3125,1625,3231,2603],
+    NFTTH_masivos: [0,0,0,0,3371],
+    NFTTH_total:   [16727,3125,0,3231,5974],
+    TOTAL:         [41664,25503,372,19868,9971],
+  },
+  vtr: {
+    HFC_bitacora:  [29733,22137,11371,26039,3223],
+    HFC_masivos:   [0,0,0,29317,35399],
+    HFC_total:     [29733,22137,5701,55356,38622],
+    FTTH_bitacora: [6470,3126,683,15444,3354],
+    FTTH_masivos:  [0,0,0,7526,9492],
+    FTTH_total:    [6470,3126,0,22970,12846],
+    NFTTH_bitacora:[9097,3808,2258,4659,13944],
+    NFTTH_masivos: [0,0,0,0,11140],
+    NFTTH_total:   [9097,3808,65,4659,25084],
+    TOTAL:         [45300,29071,5766,82985,76552],
+  }
+};
+
+let fijoView = 'total';     // 'total' | 'stack'
+let fijoBrands = new Set(['Claro','VTR']);
+
+function switchFijoView(v) {
+  fijoView = v;
+  document.getElementById('mViewTotal').classList.toggle('active', v==='total');
+  document.getElementById('mViewStack').classList.toggle('active', v==='stack');
+  renderFijoCharts();
+}
+
+function switchFijoMarca(m) {
+  if (fijoBrands.has(m)) {
+    if (fijoBrands.size > 1) fijoBrands.delete(m);
+  } else {
+    fijoBrands.add(m);
+  }
+  document.getElementById('mBrandClaro').classList.toggle('active', fijoBrands.has('Claro'));
+  document.getElementById('mBrandVtr').classList.toggle('active', fijoBrands.has('VTR'));
+  renderFijoCharts();
+}
+
+function renderFijoCharts(dynamicData) {
+  const src = dynamicData || FIJO_DATA;
+  const M = src.meses;
+  const isStack = fijoView === 'stack';
+  const showClaro = fijoBrands.has('Claro');
+  const showVtr   = fijoBrands.has('VTR');
+  const SC = '#e8e9ec', TC = '#666';
+
+  const baseOpts = (stacked) => ({
+    plugins:{ legend:{ labels:{ color:TC, font:{size:10}, boxWidth:10 } } },
+    scales:{
+      x:{ stacked, ticks:{color:TC,font:{size:9}}, grid:{color:SC} },
+      y:{ stacked, ticks:{color:TC,font:{size:9}, callback:v=>v>=1000?(v/1000).toFixed(1)+'k':v}, grid:{color:SC} }
+    },
+    responsive:true, maintainAspectRatio:true
+  });
+
+  function buildDatasets(tech) {
+    const d = [];
+    if (isStack) {
+      if (showClaro) {
+        d.push({ label:'Bitácora Claro', data:src.claro[`${tech}_bitacora`], backgroundColor:BRAND_CLARO+'88', borderColor:BRAND_CLARO, borderWidth:1, borderRadius:3, datalabels:dlBarInside(BRAND_CLARO+'ee',8) });
+        d.push({ label:'Masivos Claro',  data:src.claro[`${tech}_masivos`],  backgroundColor:BRAND_CLARO+'cc', borderColor:BRAND_CLARO, borderWidth:1, borderRadius:3, datalabels:dlBarInside('#111',8) });
+      }
+      if (showVtr) {
+        d.push({ label:'Bitácora VTR', data:src.vtr[`${tech}_bitacora`], backgroundColor:BRAND_VTR+'55', borderColor:BRAND_VTR, borderWidth:1, borderRadius:3, datalabels:dlBarInside(BRAND_VTR+'ee',8) });
+        d.push({ label:'Masivos VTR',  data:src.vtr[`${tech}_masivos`],  backgroundColor:BRAND_VTR+'cc', borderColor:BRAND_VTR, borderWidth:1, borderRadius:3, datalabels:dlBarInside('#fff',8) });
+      }
+    } else {
+      if (showClaro) d.push({ label:'Claro', data:src.claro[`${tech}_total`], borderColor:BRAND_CLARO, backgroundColor:BRAND_CLARO+'22', tension:.35, fill:true, borderWidth:2.5, pointRadius:4, pointBackgroundColor:BRAND_CLARO, datalabels:dlLine(BRAND_CLARO,9) });
+      if (showVtr)   d.push({ label:'VTR',   data:src.vtr[`${tech}_total`],   borderColor:BRAND_VTR,   backgroundColor:BRAND_VTR+'22',   tension:.35, fill:true, borderWidth:2.5, pointRadius:4, pointBackgroundColor:BRAND_VTR,   datalabels:dlLine(BRAND_VTR,9) });
+    }
+    return d;
+  }
+
+  const type = isStack ? 'bar' : 'line';
+  makeChart('chartFijoHFC',   type, {labels:M, datasets:buildDatasets('HFC')},   baseOpts(isStack));
+  makeChart('chartFijoFTTH',  type, {labels:M, datasets:buildDatasets('FTTH')},  baseOpts(isStack));
+  makeChart('chartFijoNFTTH', type, {labels:M, datasets:buildDatasets('NFTTH')}, baseOpts(isStack));
+}
+
+// ============================================================
+// EXCEL UPLOAD — SheetJS parser
+// ============================================================
+
+function handleFileUpload(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  event.target.value = '';  // allow reloading same file
+
+  showProgress(0, 'Iniciando lectura...');
+
+  const reader = new FileReader();
+
+  reader.onprogress = evt => {
+    if (evt.lengthComputable)
+      showProgress(Math.round(evt.loaded / evt.total * 40), 'Cargando archivo...');
+  };
+
+  reader.onload = evt => {
+    try {
+      showProgress(45, 'Parseando hojas de Excel...');
+      const data = new Uint8Array(evt.target.result);
+
+      // cellDates:true  → fechas como objetos Date JS
+      // raw:true        → números como números, no formateados
+      const wb = XLSX.read(data, { type:'uint8array', cellDates:true, raw:true });
+
+      showProgress(55, 'Procesando Base...');
+      console.log('Hojas disponibles:', wb.SheetNames);
+      const incidencias = parseBase(wb);
+      console.log('✓ Base:', incidencias.length, 'incidencias');
+
+      showProgress(68, 'Procesando Fricciones...');
+      const fricciones  = parseFricciones(wb);
+      console.log('✓ Fricciones:', fricciones.length);
+
+      showProgress(78, 'Procesando RCA...');
+      const rcas        = parseRCA(wb);
+      console.log('✓ RCA:', rcas.length);
+
+      showProgress(88, 'Procesando Indicadores Fijo...');
+      const fijoData    = parseIndicadoresFijo(wb);
+      console.log('✓ Fijo:', fijoData ? 'ok' : 'no encontrado');
+
+      showProgress(95, 'Actualizando dashboard...');
+
+      // Actualizar estado global
+      allData      = { incidencias, fricciones, rcas, fijoData };
+      filteredInc  = [...incidencias];
+
+      // Reconstruir selector de mes
+      const sel = document.getElementById('filterMes');
+      sel.innerHTML = '<option value="all">Todos</option>';
+      const mesesUniq = [...new Set(incidencias.map(i => i.fecha.slice(0,7)))].sort();
+      mesesUniq.forEach(m => {
+        const [y, mo] = m.split('-');
+        const opt = document.createElement('option');
+        opt.value = m;
+        opt.textContent = new Date(+y, +mo-1, 1)
+          .toLocaleDateString('es-CL', {month:'long', year:'numeric'});
+        sel.appendChild(opt);
+      });
+
+      applyFilters();
+      renderFricciones();
+      renderRCAs();
+      renderFijoCharts(fijoData);
+      initMeetings();
+
+      showProgress(100, '¡Listo!');
+      setTimeout(() => {
+        hideProgress();
+        const minF = mesesUniq[0], maxF = mesesUniq[mesesUniq.length-1];
+        const fmtM = m => {
+          const [y,mo] = m.split('-');
+          return new Date(+y,+mo-1,1).toLocaleDateString('es-CL',{month:'short',year:'numeric'});
+        };
+        setSourceBadge('ok', file.name,
+          `${incidencias.length} incidencias · ${fmtM(minF)} – ${fmtM(maxF)}`);
+      }, 700);
+
+    } catch(err) {
+      console.error('❌ Error parseando Excel:', err);
+      console.error('Stack:', err.stack);
+      hideProgress();
+      setSourceBadge('error', file.name, '❌ ' + err.message);
+      alert('Error al leer Excel: ' + err.message + '\n\nRevisa la consola (F12) para más detalles.');
+    }
+  };
+
+  reader.onerror = () => {
+    hideProgress();
+    setSourceBadge('error', '—', '❌ No se pudo leer el archivo');
+  };
+
+  reader.readAsArrayBuffer(file);
+}
+
+// ── UI helpers ──────────────────────────────────────────────
+function showProgress(pct, label) {
+  document.getElementById('progressWrap').style.display = 'flex';
+  document.getElementById('sourceBadge').style.display  = 'none';
+  document.getElementById('progressBar').style.width    = pct + '%';
+  document.getElementById('progressLabel').textContent  = label;
+}
+function hideProgress() {
+  document.getElementById('progressWrap').style.display = 'none';
+  document.getElementById('sourceBadge').style.display  = 'flex';
+}
+function setSourceBadge(state, filename, summary) {
+  const colors = { ok:'#67AD2F', error:'#ED0000', idle:'#D97706' };
+  document.getElementById('sourceDot').style.background = colors[state] || colors.idle;
+  document.getElementById('sourceFilename').textContent  = filename
+    ? '📄 ' + filename : 'Datos precargados';
+  document.getElementById('sourceSummary').textContent   = summary || '';
+}
+
+// ── Date / string helpers ───────────────────────────────────
+// SheetJS cellDates:true convierte celdas de fecha a objetos Date JS.
+// Celdas de tiempo puro (duración < 1 día) las convierte en Date en 1899-12-30.
+
+function dateToYMD(v) {
+  if (!v) return null;
+  if (v instanceof Date && !isNaN(v)) {
+    const y = v.getFullYear();
+    if (y < 1900) return null;          // fecha-tiempo < 1 día (duración)
+    const m = String(v.getMonth()+1).padStart(2,'0');
+    const d = String(v.getDate()).padStart(2,'0');
+    return `${y}-${m}-${d}`;
+  }
+  if (typeof v === 'number' && v > 40000) {  // serial Excel
+    const d = new Date(Math.round((v - 25569) * 86400000));
+    return dateToYMD(d);
+  }
+  if (typeof v === 'string') {
+    const s = v.replace(/\u200b/g,'').replace(/\xa0/g,' ').trim();
+    return (s && s !== '########') ? s : null;
+  }
+  return null;
+}
+
+function dateToHHMM(v) {
+  if (!v || !(v instanceof Date) || isNaN(v)) return '';
+  // Fecha completa (año >= 1900)
+  if (v.getFullYear() >= 1900) {
+    const d = v.toISOString();
+    return d.slice(0,10) + ' ' + d.slice(11,16);
+  }
+  return '';
+}
+
+function durHrs(inicio, fin, rawDur) {
+  // Opción A: calcular desde inicio y fin (más confiable)
+  if (inicio instanceof Date && fin instanceof Date &&
+      !isNaN(inicio) && !isNaN(fin) && inicio.getFullYear() >= 1900) {
+    const diff = (fin - inicio) / 3600000;
+    if (diff > 0 && diff < 744) return Math.round(diff * 100) / 100;
+  }
+  // Opción B: rawDur puede ser Date en 1899 (tiempo puro) o number (fracción de día)
+  if (rawDur instanceof Date && rawDur.getFullYear() <= 1900) {
+    // tiempo almacenado como fracción; calcular horas desde medianoche
+    const h = rawDur.getUTCHours() + rawDur.getUTCMinutes()/60 + rawDur.getUTCSeconds()/3600;
+    if (h > 0) return Math.round(h * 100) / 100;
+  }
+  if (typeof rawDur === 'number' && rawDur > 0 && rawDur < 31) {
+    return Math.round(rawDur * 24 * 100) / 100;
+  }
+  return null;
+}
+
+function cs(v) {  // cleanStr
+  if (v == null) return '';
+  return String(v).replace(/[\r\n\t]/g,' ')
+    .replace(/\u200b/g,'').replace(/\xa0/g,' ')
+    .replace(/ {2,}/g,' ').trim();
+}
+
+// ── Sheet parsers ───────────────────────────────────────────
+function parseBase(wb) {
+  const ws = wb.Sheets['Base'];
+  if (!ws) throw new Error("No se encontró la hoja 'Base' en el Excel");
+
+  const rows = XLSX.utils.sheet_to_json(ws, { header:1, raw:true, defval:null });
+  const result = [];
+
+  for (let r = 1; r < rows.length; r++) {
+    const row = rows[r];
+    if (!row || row.length < 43) continue;
+
+    const crit = cs(row[42]);
+    if (!['P1','P2','P3','P4'].includes(crit)) continue;
+
+    const fecha = dateToYMD(row[0]);
+    if (!fecha) continue;
+
+    const fc = parseInt(row[14]) || 0;
+    const fv = parseInt(row[19]) || 0;
+    const mc = parseInt(row[24]) || 0;
+    const mv = parseInt(row[25]) || 0;
+
+    result.push({
+      fecha,
+      nombre:       cs(row[2]),
+      servicio:     cs(row[4]),
+      marca:        cs(row[5]),
+      fijo_claro: fc, fijo_vtr: fv,
+      movil_claro: mc, movil_vtr: mv,
+      total_afectados: fc + fv + mc + mv,
+      inicio:           dateToHHMM(row[36]),
+      fin:              dateToHHMM(row[37]),
+      duracion_hrs:     durHrs(row[36], row[37], row[38]),
+      dir_tecnica:      cs(row[40]),
+      criticidad:       crit,
+      detalle:          cs(row[43]),
+      causa_raiz:       cs(row[44]),
+      estado_rca:       cs(row[45]),
+      mitigacion:       cs(row[46]),
+      acciones:         cs(row[47]),
+      fecha_sol_acciones: dateToYMD(row[48]) || '',
+      fen:              cs(row[50]),
+      mesa_semanal:     dateToYMD(row[53]),
+      presentacion_gg:  dateToYMD(row[54]),
+    });
+  }
+
+  if (!result.length)
+    throw new Error('No se encontraron filas con criticidad P1-P4 en la hoja Base');
+  return result;
+}
+
+function parseFricciones(wb) {
+  // El nombre tiene acento: Fricciones_bitácora  (á = 0xe1)
+  const sheetName = wb.SheetNames.find(n =>
+    n.startsWith('Fricciones') || n.toLowerCase().includes('friccion'));
+  if (!sheetName) return [];
+
+  const rows = XLSX.utils.sheet_to_json(
+    wb.Sheets[sheetName], { header:1, raw:true, defval:null });
+  const out = [];
+  for (let r = 1; r < rows.length; r++) {
+    const row = rows[r];
+    if (!row) continue;
+    const fecha = dateToYMD(row[0]);
+    const nombre = cs(row[4]);
+    if (!fecha || !nombre) continue;
+    out.push({
+      fecha_ingreso: fecha,
+      nombre,
+      tipo:           cs(row[8]),
+      servicio:       cs(row[9]),
+      marca:          cs(row[10]),
+      responsable_cx: cs(row[5]),
+      estado:         cs(row[3]),
+    });
+  }
+  return out;
+}
+
+function parseRCA(wb) {
+  const sheetName = wb.SheetNames.find(n =>
+    n.toLowerCase().includes('rca') || n.toLowerCase().includes('seguimiento'));
+  if (!sheetName) return [];
+
+  const rows = XLSX.utils.sheet_to_json(
+    wb.Sheets[sheetName], { header:1, raw:true, defval:null });
+  const out = [];
+  for (let r = 1; r < rows.length; r++) {
+    const row = rows[r];
+    if (!row || !cs(row[1])) continue;
+    out.push({
+      fecha:          cs(row[0]),
+      incidencia:     cs(row[1]),
+      servicio:       cs(row[3]),
+      criticidad:     cs(row[6]).replace(/\u200b/g,'').trim(),
+      fen:            cs(row[12]),
+      acciones:       cs(row[9]),
+      fecha_solucion: dateToYMD(row[10]),
+      estado_plan:    cs(row[11]),
+    });
+  }
+  return out;
+}
+
+function parseIndicadoresFijo(wb) {
+  const sheetName = wb.SheetNames.find(n =>
+    n.toLowerCase().includes('indicadores fijo') || n.toLowerCase().includes('indicadores_fijo'));
+  if (!sheetName) return null;
+
+  const rows = XLSX.utils.sheet_to_json(
+    wb.Sheets[sheetName], { header:1, raw:true, defval:null });
+
+  const getRow = idx => rows[idx] || [];
+  const cols   = [2, 3, 4, 5, 6];   // columnas Oct → Feb
+  const vals   = idx => cols.map(c => {
+    const v = getRow(idx)[c];
+    return (typeof v === 'number') ? Math.round(v) : (parseInt(v) || 0);
+  });
+
+  // Etiquetas de mes desde fila 31 (índice 30)
+  const monthRow = getRow(30);
+  const meses    = cols.map(c => cs(monthRow[c])).filter(Boolean);
+
+  return {
+    meses: meses.length ? meses : ['Oct-25','Nov-25','Dic-25','Ene-26','Feb-26'],
+    claro: {
+      HFC_bitacora:  vals(31), FTTH_bitacora:  vals(32), NFTTH_bitacora: vals(33),
+      HFC_masivos:   vals(37), FTTH_masivos:   vals(38), NFTTH_masivos:  vals(39),
+      HFC_total:     vals(40), FTTH_total:     vals(41), NFTTH_total:    vals(42),
+      TOTAL:         vals(43),
+    },
+    vtr: {
+      HFC_bitacora:  vals(48), FTTH_bitacora:  vals(49), NFTTH_bitacora: vals(50),
+      HFC_masivos:   vals(54), FTTH_masivos:   vals(55), NFTTH_masivos:  vals(56),
+      HFC_total:     vals(57), FTTH_total:     vals(58), NFTTH_total:    vals(59),
+      TOTAL:         vals(60),
+    },
+  };
+}
+
+</script>
+</body>
+</html>
